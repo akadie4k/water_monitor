@@ -19,6 +19,20 @@ import { fmtDateTime } from "@/lib/format";
 import { RAMPS } from "@/lib/indices";
 import type { OverlayKind, Scene } from "@/lib/types";
 import { cn } from "@/lib/cn";
+import UiParameter, { type BuoyReading } from "@/components/Parameter/UIparameter";
+import DoAiChartCard, { type DoAiPoint } from "@/components/panels/graphdo";
+
+// ข้อมูลตัวอย่างสำหรับกราฟ DO + พยากรณ์ AI 3 ชั่วโมงล่วงหน้า
+const MOCK_DO_AI_SERIES: DoAiPoint[] = [
+  { time: "13:00", actual: 6.15 },
+  { time: "14:00", actual: 6.38 },
+  { time: "15:00", actual: 6.52 },
+  // จุดเชื่อมต่อระหว่างค่าจริงปัจจุบันกับจุดเริ่มต้นพยากรณ์ AI
+  { time: "16:00", actual: 6.45, predicted: 6.45, upper: 6.45, lower: 6.45 },
+  { time: "17:00", predicted: 6.18, upper: 6.35, lower: 6.01 },
+  { time: "18:00", predicted: 5.82, upper: 6.08, lower: 5.56 },
+  { time: "19:00", predicted: 5.48, upper: 5.82, lower: 5.14 },
+];
 
 const LakeMap = dynamic(() => import("@/components/map/LakeMap"), {
   ssr: false,
@@ -29,6 +43,16 @@ const DEFAULT_CENTER: [number, number] = [99.88226, 8.638917];
 const BUOY_ID = "WBP-01";
 const HINT_KEY = "swb:hint:scene-keys";
 const PLAY_MS = 1500;
+
+const MOCK_BUOY_READING: BuoyReading = {
+  recorded_at: "2026-11-27T17:30:00+07:00",
+  battery_pct: 92,
+  temp: 28.4,
+  ph: 7.38,
+  do: 6.45,
+  turbidity: 14.2,
+  tds: 325,
+};
 
 export default function Home() {
   const s = useScenes();
@@ -137,7 +161,10 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-[1680px] flex-col gap-3 p-3 sm:gap-4 sm:p-5">
       <TopBar onPlaceClick={() => mapCtl.current?.resetView()} />
-
+      <UiParameter
+        reading={MOCK_BUOY_READING}
+        loading={false}
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px] xl:items-start">
         {/* กรอบแผนที่ (มือถืออยู่บนสุด, เดสก์ท็อปอยู่กลาง) */}
         <div className="relative h-[60svh] min-h-[380px] overflow-hidden rounded-panel bg-[#dfe6f1] shadow-float md:col-span-2 md:h-[min(62svh,640px)] xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:h-[clamp(520px,calc(100dvh-280px),860px)]">
@@ -187,26 +214,39 @@ export default function Home() {
           )}
         </div>
 
-        <SceneCard
-          scene={s.selected}
-          kind={kind}
-          loading={s.loading}
-          footer={footer}
-          className="order-2 md:self-start xl:order-none xl:col-start-1 xl:row-start-1"
-        />
+       {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม + การ์ดกราฟ AI วิเคราะห์ DO */}
+       <div className="order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1">
+          <SceneCard
+            scene={s.selected}
+            kind={kind}
+            loading={s.loading}
+            footer={footer}
+          />
 
-        <LayerPanel
-          kind={kind}
-          onKind={setKind}
-          opacity={opacity}
-          onOpacity={setOpacity}
-          basemap={basemap}
-          onBasemap={setBasemap}
-          loading={ov.loading}
-          error={ov.error}
-          className="order-3 md:self-start xl:order-none xl:col-start-3 xl:row-start-1"
-        />
+          <DoAiChartCard
+            points={MOCK_DO_AI_SERIES}
+            loading={false}
+            className="min-h-[470px] flex-1"
+          />
+        </div>
 
+        {/* คอลัมน์ขวา (ข้างแผนที่): ชั้นข้อมูล + ค่า 5 พารามิเตอร์จากทุ่น */}
+        <div className="order-3 flex flex-col gap-3 sm:gap-4 md:self-start xl:order-none xl:col-start-3 xl:row-start-1">
+          <LayerPanel
+            kind={kind}
+            onKind={setKind}
+            opacity={opacity}
+            onOpacity={setOpacity}
+            basemap={basemap}
+            onBasemap={setBasemap}
+            loading={ov.loading}
+            error={ov.error}
+            className="flex-1"
+          />
+</div>
+          
+
+        {/* แถบไทม์ไลน์ด้านล่าง */}
         <TimelineDock
           className="order-1 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-2"
           allScenes={allScenes}
