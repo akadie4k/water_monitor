@@ -20,6 +20,8 @@ export type OverlayKind = "ndti" | "ndci" | "turb" | "chla" | "truecolor";
 export type BBox = [number, number, number, number];
 
 export interface SceneStore {
+  /** slug ของพื้นที่ (botanic / medical) */
+  site?: string;
   updated_at?: string;
   aoi_bbox: BBox;
   aoi_name: string;
@@ -30,5 +32,7 @@ export interface SceneStore {
 export interface Aoi {
   name: string;
   bbox: BBox;
+  /** true = ยังไม่ได้รัน find_water_body ใช้กรอบสี่เหลี่ยมรอบจุดทุ่นไปก่อน */
+  provisional?: boolean;
   geometry: { type: string; coordinates: unknown };
 }

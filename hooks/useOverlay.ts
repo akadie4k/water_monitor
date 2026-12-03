@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { abs, api } from "@/lib/api";
+import { abs, siteApi } from "@/lib/api";
+import type { SiteSlug } from "@/lib/sites";
 import type { BBox, OverlayKind, Scene } from "@/lib/types";
 
 export interface MapOverlay {
@@ -20,7 +21,7 @@ export interface UseOverlay {
  * หา URL ภาพซ้อนแผนที่ของภาพที่เลือก
  * ใช้ของที่ backend สร้างไว้แล้วก่อน ถ้ายังไม่มีจึงขอให้สร้างใหม่ (จำผลไว้ในหน่วยความจำ)
  */
-export function useOverlay(scene: Scene | null, kind: OverlayKind, bbox: BBox | undefined): UseOverlay {
+export function useOverlay(scene: Scene | null, kind: OverlayKind, bbox: BBox | undefined, site: SiteSlug): UseOverlay {
   const cache = useRef(new Map<string, string>());
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -33,7 +34,7 @@ export function useOverlay(scene: Scene | null, kind: OverlayKind, bbox: BBox | 
       setLoading(false);
       return;
     }
-    const key = `${scene.image_id}:${kind}`;
+    const key = `${site}:${scene.image_id}:${kind}`;
     const known = scene.overlays?.[kind] ?? cache.current.get(key);
     if (known) {
       setUrl(abs(known));
@@ -43,7 +44,7 @@ export function useOverlay(scene: Scene | null, kind: OverlayKind, bbox: BBox | 
     let cancelled = false;
     setUrl(null);
     setLoading(true);
-    api
+    siteApi(site)
       .overlay(scene.image_id, kind)
       .then((o) => {
         cache.current.set(key, o.url);
@@ -54,7 +55,7 @@ export function useOverlay(scene: Scene | null, kind: OverlayKind, bbox: BBox | 
     return () => {
       cancelled = true;
     };
-  }, [scene, kind]);
+  }, [scene, kind, site]);
 
   return { overlay: url && bbox ? { url, bbox } : null, loading, error };
 }

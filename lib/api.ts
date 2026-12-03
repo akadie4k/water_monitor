@@ -1,3 +1,4 @@
+import type { SiteSlug } from "./sites";
 import type { Aoi, OverlayKind, SceneStore } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -27,10 +28,16 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export const api = {
-  aoi: () => j<Aoi>("/api/aoi"),
-  scenes: () => j<SceneStore>("/api/satellite/scenes"),
-  refresh: () => j<{ fetched: number; new_overlays: number }>("/api/satellite/refresh", { method: "POST" }),
-  overlay: (imageId: string, kind: OverlayKind) =>
-    j<{ url: string; bbox: number[] }>(`/api/satellite/overlay/${imageId}?kind=${kind}`),
-};
+/** endpoint ของพื้นที่หนึ่ง: /api/<site>/... */
+export function siteApi(site: SiteSlug) {
+  const base = `/api/${site}`;
+  return {
+    aoi: () => j<Aoi>(`${base}/aoi`),
+    scenes: () => j<SceneStore>(`${base}/satellite/scenes`),
+    refresh: () => j<{ fetched: number; new_overlays: number }>(`${base}/satellite/refresh`, { method: "POST" }),
+    overlay: (imageId: string, kind: OverlayKind) =>
+      j<{ url: string; bbox: number[] }>(`${base}/satellite/overlay/${imageId}?kind=${kind}`),
+  };
+}
+
+export type SiteApi = ReturnType<typeof siteApi>;
