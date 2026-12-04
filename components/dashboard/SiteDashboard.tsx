@@ -169,7 +169,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px] xl:items-start">
         {/* กรอบแผนที่ (มือถืออยู่บนสุด, เดสก์ท็อปอยู่กลาง) */}
-        <div className="relative h-[60svh] min-h-[380px] overflow-hidden rounded-panel bg-[#dfe6f1] shadow-float md:col-span-2 md:h-[min(62svh,640px)] xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:h-[clamp(520px,calc(100dvh-280px),860px)]">
+        <div className="relative h-[60svh] min-h-[380px] overflow-hidden rounded-panel bg-[#dfe6f1] shadow-float md:col-span-2 md:h-[min(62svh,640px)] xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:h-full">
           <LakeMap
             center={buoy ? [buoy.lon, buoy.lat] : site.center}
             aoi={s.aoi?.geometry}
@@ -223,7 +223,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
         </div>
 
        {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม + การ์ดกราฟ AI วิเคราะห์ DO */}
-       <div className="order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1">
+       <div className="order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1 xl:h-full">
           <SceneCard
             scene={s.selected}
             kind={kind}
@@ -239,7 +239,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
         </div>
 
         {/* คอลัมน์ขวา (ข้างแผนที่): ชั้นข้อมูล + ค่า 5 พารามิเตอร์จากทุ่น */}
-        <div className="order-3 flex flex-col gap-3 sm:gap-4 md:self-start xl:order-none xl:col-start-3 xl:row-start-1">
+        <div className="order-3 flex flex-col gap-3 sm:gap-4 md:self-start xl:order-none xl:col-start-3 xl:row-start-1 xl:h-full">
           <LayerPanel
             kind={kind}
             onKind={setKind}

@@ -5,8 +5,6 @@
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import {
   faChartLine,
-  faCheck,
-  faChevronDown,
   faChevronLeft,
   faChevronRight,
   faCircleCheck,
@@ -42,8 +40,6 @@ export const ICONS = {
   pause: faPause,
   prev: faChevronLeft,
   next: faChevronRight,
-  chevronDown: faChevronDown,
-  check: faCheck,
   chart: faChartLine,
   layers: faLayerGroup,
   location: faLocationDot,
