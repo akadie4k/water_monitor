@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { siteApi } from "@/lib/api";
-import type { SiteSlug } from "@/lib/sites";
+import { api } from "@/lib/api";
 import { MIN_CLEAR_FRAC } from "@/lib/indices";
 import type { Aoi, Scene, SceneStore } from "@/lib/types";
 
@@ -38,9 +37,8 @@ export interface UseScenes {
 const pickDefault = (s: SceneStore): Scene | null =>
   s.scenes.find((x) => x.overlays?.ndti) ?? s.scenes.find((x) => x.clear_frac >= MIN_CLEAR_FRAC) ?? s.scenes[0] ?? null;
 
-/** โหลดรายการภาพ Sentinel-2 + ขอบเขตแหล่งน้ำ ของพื้นที่ `site` และสั่งดึงข้อมูลรอบใหม่ */
-export function useScenes(site: SiteSlug): UseScenes {
-  const api = useMemo(() => siteApi(site), [site]);
+/** โหลดรายการภาพ Sentinel-2 + ขอบเขตแหล่งน้ำ และสั่งดึงข้อมูลรอบใหม่ */
+export function useScenes(): UseScenes {
   const [store, setStore] = useState<SceneStore | null>(null);
   const [aoi, setAoi] = useState<Aoi | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,9 +55,6 @@ export function useScenes(site: SiteSlug): UseScenes {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    setStore(null);
-    setAoi(null);
-    setSelectedId(null);
     api
       .scenes()
       .then((s) => {
@@ -75,7 +70,7 @@ export function useScenes(site: SiteSlug): UseScenes {
     return () => {
       cancelled = true;
     };
-  }, [attempt, api]);
+  }, [attempt]);
 
   const refresh = useCallback(async (): Promise<RefreshResult> => {
     setRefreshing(true);
@@ -98,7 +93,7 @@ export function useScenes(site: SiteSlug): UseScenes {
     } finally {
       setRefreshing(false);
     }
-  }, [api]);
+  }, []);
 
   const scenes = useMemo(
     () => (store?.scenes ?? []).filter((s) => !onlyClear || s.clear_frac >= MIN_CLEAR_FRAC),
