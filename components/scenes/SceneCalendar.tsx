@@ -23,11 +23,17 @@ export interface SceneCalendarProps {
   enabledIds: Set<string>;
   selected: Scene | null;
   onSelect: (s: Scene) => void;
+  /** sm = ชิปเล็กแบบตัวกรอง · md = ปุ่มขนาดปกติ */
+  size?: "sm" | "md";
+  /** ทิศที่ปฏิทินเปิด */
+  placement?: "up" | "down";
   className?: string;
 }
 
 /** ปุ่มเปิดปฏิทิน: เห็นทั้งเดือนว่าวันไหนมีภาพ แล้วกดเลือกวันได้เลย (react-day-picker) */
-export default function SceneCalendar({ scenes, enabledIds, selected, onSelect, className }: SceneCalendarProps) {
+export default function SceneCalendar({
+  scenes, enabledIds, selected, onSelect, size = "md", placement = "up", className,
+}: SceneCalendarProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -92,11 +98,16 @@ export default function SceneCalendar({ scenes, enabledIds, selected, onSelect, 
         onClick={() => setOpen((v) => !v)}
         disabled={byDay.size === 0}
         className={cn(
-          "flex min-h-11 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-colors disabled:opacity-40",
-          open ? "bg-night text-white" : "bg-haze text-ink hover:bg-lake-soft",
+          "flex items-center rounded-full font-medium transition-colors disabled:opacity-40",
+          size === "sm" ? "min-h-8 gap-1.5 border px-3 text-xs" : "min-h-11 gap-2 px-4 text-[13px]",
+          open
+            ? "border-night bg-night text-white"
+            : size === "sm"
+              ? "border-slate-200/80 bg-slate-50 text-body hover:bg-slate-100"
+              : "bg-haze text-ink hover:bg-lake-soft",
         )}
       >
-        <Icon name="calendar" size={13} />
+        <Icon name="calendar" size={size === "sm" ? 11 : 13} />
         ปฏิทิน
       </button>
 
@@ -104,7 +115,10 @@ export default function SceneCalendar({ scenes, enabledIds, selected, onSelect, 
         <div
           role="dialog"
           aria-label="เลือกวันที่ของภาพ"
-          className="drawer-in absolute right-0 bottom-full z-40 mb-2 w-[min(340px,calc(100vw-32px))] rounded-2xl bg-white p-3 shadow-float"
+          className={cn(
+            "drawer-in absolute right-0 z-40 w-[min(340px,calc(100vw-32px))] rounded-2xl border border-slate-200/80 bg-white p-3 shadow-float",
+            placement === "up" ? "bottom-full mb-2" : "top-full mt-2",
+          )}
         >
           <DayPicker
             mode="single"
