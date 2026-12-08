@@ -1,6 +1,11 @@
 export type IndexKey = "NDWI" | "NDTI" | "NDCI" | "B8A_B3";
 
+/** แหล่งภาพ: Sentinel-2 (ค่าเริ่มต้น) หรือ Landsat 8/9 */
+export type Source = "s2" | "landsat";
+
 export interface Scene {
+  /** ไม่มี = Sentinel-2 */
+  source?: Source;
   image_id: string;
   datetime: string;
   time_ms: number;
@@ -13,9 +18,66 @@ export interface Scene {
   /** ค่าประมาณจากสูตรงานวิจัย (backend/app/estimates.py) — ยังไม่สอบเทียบกับพื้นที่ */
   est?: { turbidity_fnu: number | null; chla_ugl: number | null };
   overlays?: Partial<Record<OverlayKind, string>>;
+  /** Landsat: เหตุผลที่อุณหภูมิใช้ไม่ได้ (เมฆ/ค่าผิดปกติ) */
+  qc_note?: string | null;
+  /** ค่าประมาณเซนเซอร์ 5 ตัวที่จุดทุ่น (backend/app/sensors.py) */
+  sensors?: Partial<Record<SensorKey, SensorEstimate>>;
 }
 
-export type OverlayKind = "ndti" | "ndci" | "turb" | "chla" | "truecolor";
+export type SensorKey = "temp" | "ph" | "do" | "turbidity" | "tds";
+
+export interface LinearFit {
+  a: number;
+  b: number;
+  n: number;
+  rmse: number | null;
+  mae: number | null;
+  r2: number | null;
+}
+
+export interface SensorEstimate {
+  value: number | null;
+  unit: string;
+  /** calibrated = ปรับเทียบกับทุ่นแล้ว · estimated = สูตรงานวิจัย · model = Random Forest · pending = ยังคำนวณไม่ได้ */
+  status: "calibrated" | "estimated" | "model" | "pending";
+  method: "dogliotti" | "landsat_st" | "rf";
+  /** pending: ต้องการอะไรเพิ่ม */
+  needs?: "landsat" | "buoy" | "cloud" | "quality";
+  note?: string;
+  /** ความขุ่นจากสูตรก่อนปรับเทียบ */
+  raw?: number | null;
+  fit?: Partial<LinearFit> | null;
+  /** DO อิ่มตัว (mg/L) เมื่อรู้อุณหภูมิ */
+  do_sat?: number | null;
+  /** ภาพ Landsat ที่ใช้คำนวณอุณหภูมิ */
+  landsat?: LandsatMatch | null;
+  /** ภาพ Sentinel-2 ที่ใช้คำนวณความขุ่น (เมื่อดูภาพ Landsat) */
+  s2?: { date: string; days_apart: number; image_id: string } | null;
+}
+
+export interface LandsatMatch {
+  temp_c: number;
+  /** วันเวลาที่ Landsat ผ่าน (เวลาไทย) */
+  date: string;
+  days_apart: number;
+  spacecraft?: string;
+  /** ความไม่แน่นอนของอุณหภูมิจาก ST_QA (K) */
+  unc_k?: number | null;
+}
+
+export interface CalibrationSummary {
+  site: string;
+  pairs: number;
+  updated_at: string | null;
+  window_hours: number;
+  linear: Partial<Record<"turbidity" | "temp", LinearFit>>;
+  models: Partial<Record<"do" | "ph" | "tds", Partial<LinearFit> & { features?: string[] }>>;
+  min_pairs: number;
+  /** เกณฑ์ก่อนแสดงค่าจาก RF */
+  gate?: { min_pairs: number; min_r2: number };
+}
+
+export type OverlayKind = "ndti" | "ndci" | "turb" | "chla" | "truecolor" | "lst";
 
 export type BBox = [number, number, number, number];
 
@@ -27,6 +89,8 @@ export interface SceneStore {
   aoi_name: string;
   buoy: { lon: number; lat: number };
   scenes: Scene[];
+  calibration?: CalibrationSummary;
+  landsat_summary?: { total: number; with_data: number; first: string | null; max_days: number };
 }
 
 export interface Aoi {

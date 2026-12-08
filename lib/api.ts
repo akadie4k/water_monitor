@@ -1,5 +1,5 @@
 import type { SiteSlug } from "./sites";
-import type { Aoi, OverlayKind, SceneStore } from "./types";
+import type { Aoi, OverlayKind, Scene, SceneStore } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
@@ -35,6 +35,7 @@ export function siteApi(site: SiteSlug) {
     aoi: () => j<Aoi>(`${base}/aoi`),
     scenes: () => j<SceneStore>(`${base}/satellite/scenes`),
     refresh: () => j<{ fetched: number; new_overlays: number }>(`${base}/satellite/refresh`, { method: "POST" }),
+    landsat: () => j<Scene[]>(`${base}/satellite/landsat`),
     overlay: (imageId: string, kind: OverlayKind) =>
       j<{ url: string; bbox: number[] }>(`${base}/satellite/overlay/${imageId}?kind=${kind}`),
   };

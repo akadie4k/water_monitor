@@ -7,6 +7,7 @@ import BuoyPopup from "@/components/map/BuoyPopup";
 import type { Basemap, LakeMapHandle, Padding } from "@/components/map/LakeMap";
 import LayerPanel from "@/components/panels/LayerPanel";
 import SceneCard from "@/components/panels/SceneCard";
+import SensorEstimatePanel from "@/components/panels/SensorEstimatePanel";
 import RefreshButton from "@/components/scenes/RefreshButton";
 import TimelineDock from "@/components/scenes/TimelineDock";
 import Icon from "@/components/ui/Icon";
@@ -15,10 +16,11 @@ import { useFinePointer, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOverlay } from "@/hooks/useOverlay";
 import { useSceneKeyboard } from "@/hooks/useSceneKeyboard";
 import { useScenes } from "@/hooks/useScenes";
+import { useLandsat } from "@/hooks/useLandsat";
 import { fmtDateTime } from "@/lib/format";
 import { RAMPS } from "@/lib/indices";
 import { SITES, type SiteSlug } from "@/lib/sites";
-import type { OverlayKind, Scene } from "@/lib/types";
+import type { OverlayKind, Scene, Source } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import UiParameter, { type BuoyReading } from "@/components/Parameter/UIparameter";
 import DoAiChartCard, { type DoAiPoint } from "@/components/panels/graphdo";
@@ -66,15 +68,33 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
   const [basemap, setBasemap] = useState<Basemap>("sat");
   const [chartOpen, setChartOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const ov = useOverlay(s.selected, kind, s.store?.aoi_bbox, slug);
+  // แหล่งภาพบนแถบวันที่: Sentinel-2 (ความขุ่น/คลอโรฟิลล์) หรือ Landsat 8/9 (อุณหภูมิ)
+  const [source, setSource] = useState<Source>("s2");
+  const ls = useLandsat(slug, source === "landsat");
+  const landsatList = useMemo(
+    () => (s.onlyClear ? ls.all.filter((x) => x.buoy_has_data) : ls.all),
+    [ls.all, s.onlyClear],
+  );
+  const cur =
+    source === "landsat"
+      ? { all: ls.all, list: landsatList, selected: ls.selected, select: ls.select, loading: ls.loading, error: ls.error }
+      : { all: s.store?.scenes ?? [], list: s.scenes, selected: s.selected, select: s.select, loading: s.loading, error: s.loadError };
+  const changeSource = (k: Source) => {
+    if (k === source) return;
+    setPlaying(false);
+    setChartOpen(false);
+    setSource(k);
+    setKind(k === "landsat" ? "lst" : "ndti");
+  };
+  const ov = useOverlay(cur.selected, kind, s.store?.aoi_bbox, slug);
   const mapCtl = useRef<LakeMapHandle | null>(null);
 
   const buoy = s.store?.buoy ?? null;
-  const allScenes = s.store?.scenes ?? [];
-  const enabledIds = useMemo(() => new Set(s.scenes.map((x) => x.image_id)), [s.scenes]);
+  const allScenes = cur.all;
+  const enabledIds = useMemo(() => new Set(cur.list.map((x) => x.image_id)), [cur.list]);
 
   // เลือกเอง = หยุดเล่นไล่ภาพ
-  const { select } = s;
+  const select = cur.select;
   const pick = useCallback(
     (scene: Scene) => {
       setPlaying(false);
@@ -94,11 +114,11 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
     [],
   );
 
-  useSceneKeyboard({ scenes: s.scenes, selectedId: s.selected?.image_id ?? null, onSelect: pick });
+  useSceneKeyboard({ scenes: cur.list, selectedId: cur.selected?.image_id ?? null, onSelect: pick });
 
   // เล่นไล่ภาพจากเก่าไปใหม่
-  const playState = useRef({ list: s.scenes, cur: s.selected?.image_id ?? null });
-  playState.current = { list: s.scenes, cur: s.selected?.image_id ?? null };
+  const playState = useRef({ list: cur.list, cur: cur.selected?.image_id ?? null });
+  playState.current = { list: cur.list, cur: cur.selected?.image_id ?? null };
   useEffect(() => {
     if (!playing) return;
     const t = window.setInterval(() => {
@@ -125,7 +145,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
   };
 
   // บอกครั้งเดียวว่ากดลูกศรเปลี่ยนภาพได้ (เฉพาะเครื่องที่มีคีย์บอร์ด)
-  const hasMany = !s.loading && s.scenes.length > 1;
+  const hasMany = !cur.loading && cur.list.length > 1;
   useEffect(() => {
     if (!hasMany || !finePointer) return;
     try {
@@ -153,7 +173,14 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
 
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <RefreshButton refreshing={s.refreshing} onRefresh={s.refresh} />
+      <RefreshButton
+        refreshing={s.refreshing}
+        onRefresh={async () => {
+          const r = await s.refresh();
+          ls.reload(); // backend ดึง Landsat ในรอบเดียวกัน
+          return r;
+        }}
+      />
       <p className="text-xs text-[#a9b6cf]">
         {s.store?.updated_at ? <>ดึงล่าสุด {fmtDateTime(s.store.updated_at)} น.</> : "ยังไม่เคยดึงข้อมูล"}
       </p>
@@ -180,7 +207,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             basemap={basemap}
             buoy={buoy}
             buoyName={`ทุ่น ${BUOY_ID}`}
-            buoyPopup={<BuoyPopup buoyId={BUOY_ID} scene={s.selected} />}
+            buoyPopup={<BuoyPopup buoyId={BUOY_ID} scene={cur.selected} />}
             controlRef={mapCtl}
           />
 
@@ -225,9 +252,9 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
        {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม + การ์ดกราฟ AI วิเคราะห์ DO */}
        <div className="order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1">
           <SceneCard
-            scene={s.selected}
+            scene={cur.selected}
             kind={kind}
-            loading={s.loading}
+            loading={cur.loading}
             footer={footer}
           />
 
@@ -249,6 +276,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             onBasemap={setBasemap}
             loading={ov.loading}
             error={ov.error}
+            source={source}
             className="flex-1"
           />
 </div>
@@ -259,10 +287,12 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
           className="order-1 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-2"
           allScenes={allScenes}
           enabledIds={enabledIds}
-          selected={s.selected}
+          selected={cur.selected}
           onSelect={pick}
+          source={source}
+          onSource={changeSource}
           onStep={(d) => {
-            const next = step(d, s.scenes, s.selected?.image_id ?? null);
+            const next = step(d, cur.list, cur.selected?.image_id ?? null);
             if (next) pick(next);
           }}
           playing={playing}
@@ -271,21 +301,32 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
           onOnlyClear={s.setOnlyClear}
           chartOpen={chartOpen}
           onChartOpen={setChartOpen}
-          loading={s.loading}
+          loading={cur.loading}
           empty={
             <p className="rounded-xl bg-haze px-4 py-6 text-center text-sm text-muted">
-              {s.loadError ? (
+              {cur.error ? (
                 <>
-                  ต่อ backend ไม่ได้: {s.loadError}{" "}
-                  <button type="button" onClick={s.reload} className="font-semibold text-lake underline underline-offset-2">
+                  ต่อ backend ไม่ได้: {cur.error}{" "}
+                  <button type="button" onClick={source === "landsat" ? ls.reload : s.reload} className="font-semibold text-lake underline underline-offset-2">
                     ลองอีกครั้ง
                   </button>
                 </>
               ) : (
-                "ยังไม่มีภาพ กดดึงภาพใหม่ในการ์ดวันที่"
+                source === "landsat"
+                  ? "ยังไม่มีภาพ Landsat กดดึงภาพใหม่ หรือรัน python -m scripts.backfill"
+                  : "ยังไม่มีภาพ กดดึงภาพใหม่ในการ์ดวันที่"
               )}
             </p>
           }
+        />
+
+        {/* ค่าประมาณเซนเซอร์ 5 ตัวจากดาวเทียม + วิธีคำนวณ */}
+        <SensorEstimatePanel
+          className="order-4 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-3"
+          scene={cur.selected}
+          calibration={s.store?.calibration}
+          landsat={s.store?.landsat_summary}
+          loading={cur.loading}
         />
       </div>
     </main>

@@ -34,6 +34,7 @@ export interface SceneCardProps {
 /** การ์ดพื้นหลังสีขาว: วันที่ของภาพที่เลือก ฟ้าโปร่งแค่ไหน และค่าที่จุดทุ่น */
 export default function SceneCard({ scene, kind, loading, footer, className }: SceneCardProps) {
   const pct = scene ? clearPct(scene.clear_frac) : 0;
+  const landsat = scene?.source === "landsat";
   const sky = SKY[clearTone(pct)];
 
   return (
@@ -54,12 +55,12 @@ export default function SceneCard({ scene, kind, loading, footer, className }: S
         </div>
       ) : (
         <>
-          <p className="text-[13px] text-muted">ภาพดาวเทียมวันที่</p>
+          <p className="text-[13px] text-muted">{landsat ? "ภาพ Landsat วันที่" : "ภาพดาวเทียมวันที่"}</p>
           <h2 className="mt-0.5 text-[28px] leading-tight font-semibold text-ink">
             {BIG_DATE.format(toDate(scene.datetime))}
           </h2>
           <p className="mt-1 text-[13px] text-muted tabular-nums">
-            ผ่านเมื่อ {TIME.format(toDate(scene.datetime))} น. ไทล์ {scene.tile}
+            ผ่านเมื่อ {TIME.format(toDate(scene.datetime))} น. {landsat ? `ดาวเทียม ${scene.tile}` : `ไทล์ ${scene.tile}`}
           </p>
 
           <div className="mt-4">
@@ -75,7 +76,9 @@ export default function SceneCard({ scene, kind, loading, footer, className }: S
             </div>
           </div>
 
-          {scene.buoy_has_data ? (
+          {landsat && scene.buoy_has_data ? (
+            <LandsatReadouts scene={scene} />
+          ) : scene.buoy_has_data ? (
             <dl className="mt-5 grid grid-cols-2 gap-2">
               {READOUTS.map((r) => {
                 const ramp = RAMPS[r.kind];
@@ -109,14 +112,48 @@ export default function SceneCard({ scene, kind, loading, footer, className }: S
             </dl>
           ) : (
             <p className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-sm text-body">
-              เมฆบังตรงจุดวางทุ่นในภาพนี้ เลยยังอ่านค่าไม่ได้ ลองเลือกวันที่ฟ้าโปร่งกว่านี้จากแถบด้านล่าง
+              {landsat && scene.qc_note ? scene.qc_note : "เมฆบังตรงจุดวางทุ่นในภาพนี้ เลยยังอ่านค่าไม่ได้"} ลองเลือกวันที่ฟ้าโปร่งกว่านี้จากแถบด้านล่าง
             </p>
           )}
-          <p className="mt-2 text-xs text-muted">ค่าเฉลี่ยในรัศมี 15 ม. รอบจุดวางทุ่น ตัวเลขที่มี ≈ เป็นค่าประมาณ</p>
+          <p className="mt-2 text-xs text-muted">
+            ค่าเฉลี่ยในรัศมี {landsat ? "45" : "15"} ม. รอบจุดวางทุ่น ตัวเลขที่มี ≈ เป็นค่าประมาณ
+          </p>
         </>
       )}
 
       {footer && <div className="mt-5 border-t border-slate-200/80 pt-4">{footer}</div>}
     </section>
+  );
+}
+
+/** ค่าจาก Landsat: อุณหภูมิที่ทุ่น, ค่ากลางทั้งสระ, DO อิ่มตัว และความไม่แน่นอน */
+function LandsatReadouts({ scene }: { scene: Scene }) {
+  const items: { label: string; v: number | null | undefined; unit: string; digits: number; prefix?: string; hi?: boolean }[] = [
+    { label: "อุณหภูมิที่จุดทุ่น", v: scene.buoy?.TEMP, unit: "°C", digits: 1, prefix: "≈", hi: true },
+    { label: "ค่ากลางทั้งสระ", v: scene.buoy?.TEMP_POND, unit: "°C", digits: 1, prefix: "≈" },
+    { label: "DO อิ่มตัว (เพดาน)", v: scene.sensors?.do?.do_sat, unit: "mg/L", digits: 2, prefix: "≤" },
+    { label: "ความไม่แน่นอน", v: scene.buoy?.TEMP_UNC, unit: "°C", digits: 1, prefix: "±" },
+  ];
+  return (
+    <dl className="mt-5 grid grid-cols-2 gap-2">
+      {items.map((it) => (
+        <div
+          key={it.label}
+          className={cn(
+            "rounded-2xl border px-3 py-2.5",
+            it.hi ? "border-night bg-night text-white shadow-sm" : "border-slate-200/80 bg-slate-50/90 text-ink",
+          )}
+        >
+          <dt className={cn("text-xs", it.hi ? "text-[#a9b6cf]" : "text-muted")}>{it.label}</dt>
+          <dd className="mt-0.5 flex items-baseline gap-1 tabular-nums">
+            <span className="text-[22px] leading-none font-semibold">
+              {it.v != null ? it.prefix : ""}
+              {fmtIndex(it.v, it.digits)}
+            </span>
+            <span className={cn("text-xs", it.hi ? "text-[#a9b6cf]" : "text-muted")}>{it.unit}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { toDate } from "@/lib/format";
-import { RAMPS, clearPct, fmtIndex, rampColor } from "@/lib/indices";
+import { RAMPS, clearPct, fmtIndex, rampColor, type IndexRamp } from "@/lib/indices";
 import type { Scene } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
@@ -17,13 +17,15 @@ export interface SceneStripProps {
   enabledIds: Set<string>;
   selectedId: string | null;
   onSelect: (scene: Scene) => void;
+  /** สเกลสีของแท่ง (ค่าเริ่มต้น NDTI · Landsat ใช้อุณหภูมิ) */
+  ramp?: IndexRamp;
 }
 
 /**
  * แถบวันที่: หนึ่งแท่งต่อหนึ่งภาพ เรียงตามเวลา
  * ความสูง = ฟ้าโปร่งเหนือสระ, สี = ค่า NDTI ที่จุดทุ่น (สเกลเดียวกับแผนที่), ลายทาง = เมฆบังจุดทุ่น
  */
-export default function SceneStrip({ scenes, enabledIds, selectedId, onSelect }: SceneStripProps) {
+export default function SceneStrip({ scenes, enabledIds, selectedId, onSelect, ramp = RAMPS.ndti }: SceneStripProps) {
   const rows = useMemo(() => [...scenes].sort((a, b) => a.time_ms - b.time_ms), [scenes]);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -38,20 +40,19 @@ export default function SceneStrip({ scenes, enabledIds, selectedId, onSelect }:
     first.current = false;
   }, [selectedId, rows.length]);
 
-  const ramp = RAMPS.ndti;
 
   return (
     <div ref={scroller} className="overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
       <ol aria-label="ภาพดาวเทียมเรียงตามวันที่" className="flex min-w-max items-end gap-[5px] pt-9 pr-14 pb-1 pl-2">
         {rows.map((s, i) => {
           const pct = clearPct(s.clear_frac);
-          const v = s.buoy?.NDTI;
+          const v = ramp.read(s);
           const has = s.buoy_has_data && v != null;
           const on = s.image_id === selectedId;
           const enabled = enabledIds.has(s.image_id);
           const month = MONTH_KEY.format(toDate(s.datetime));
           const newMonth = i === 0 || MONTH_KEY.format(toDate(rows[i - 1].datetime)) !== month;
-          const label = `${DAY.format(toDate(s.datetime))} ฟ้าโปร่ง ${pct}%${has ? ` NDTI ${fmtIndex(v)}` : " เมฆบังจุดทุ่น"}`;
+          const label = `${DAY.format(toDate(s.datetime))} ฟ้าโปร่ง ${pct}%${has ? ` ${ramp.short} ${fmtIndex(v, ramp.digits)}${ramp.unit ? ` ${ramp.unit}` : ""}` : " เมฆบังจุดทุ่น"}`;
           return (
             <li key={s.image_id} className="relative flex flex-col items-center">
               {newMonth && (

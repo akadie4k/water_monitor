@@ -2,10 +2,14 @@ import { useId } from "react";
 import Icon from "@/components/ui/Icon";
 import type { Basemap } from "@/components/map/LakeMap";
 import { RAMPS } from "@/lib/indices";
-import type { OverlayKind } from "@/lib/types";
+import type { OverlayKind, Source } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
-const OPTIONS: ReadonlyArray<{ kind: OverlayKind; label: string; estimate?: boolean }> = [
+const LANDSAT_OPTIONS: ReadonlyArray<{ kind: OverlayKind; label: string; estimate?: boolean }> = [
+  { kind: "lst", label: "อุณหภูมิผิวน้ำ (°C)", estimate: true },
+  { kind: "truecolor", label: "ภาพสีจริง" },
+];
+const S2_OPTIONS: ReadonlyArray<{ kind: OverlayKind; label: string; estimate?: boolean }> = [
   { kind: "ndti", label: "NDTI ดัชนีความขุ่น" },
   { kind: "turb", label: "ความขุ่นโดยประมาณ (FNU)", estimate: true },
   { kind: "ndci", label: "NDCI ดัชนีคลอโรฟิลล์" },
@@ -24,6 +28,8 @@ export interface LayerPanelProps {
   /** กำลังสร้างภาพซ้อนที่ Earth Engine */
   loading?: boolean;
   error?: string | null;
+  /** แหล่งภาพ: กำหนดชั้นข้อมูลที่เลือกได้ */
+  source?: Source;
   className?: string;
 }
 
@@ -37,9 +43,11 @@ export default function LayerPanel({
   onBasemap,
   loading,
   error,
+  source = "s2",
   className,
 }: LayerPanelProps) {
   const id = useId();
+  const OPTIONS = source === "landsat" ? LANDSAT_OPTIONS : S2_OPTIONS;
   const ramp = kind === "truecolor" ? null : RAMPS[kind];
 
   return (
@@ -145,7 +153,9 @@ export default function LayerPanel({
               </span>
             </>
           ) : (
-            <p className="text-muted">สีจริงจากแบนด์ B4, B3, B2 ใช้ดูเมฆ ตะกอน และสีน้ำด้วยตา</p>
+            <p className="text-muted">
+              สีจริงจากแบนด์{source === "landsat" ? " SR_B4, SR_B3, SR_B2 ของ Landsat" : " B4, B3, B2"} ใช้ดูเมฆ ตะกอน และสีน้ำด้วยตา
+            </p>
           )}
         </div>
       </div>
