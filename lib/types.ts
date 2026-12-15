@@ -35,18 +35,34 @@ export interface LinearFit {
   r2: number | null;
 }
 
+/** โมเดล DO/pH/TDS: ผลเทียบ RF / Extra Trees / GBR จาก scripts/calibrate.py */
+export type ModelAlgo = "rf" | "et" | "gbr";
+
+export interface ModelFit extends LinearFit {
+  /** โมเดลที่ถูกเลือก (RMSE ต่ำสุด) */
+  algo: ModelAlgo | null;
+  /** วิธีแบ่ง CV เช่น "GroupKFold ตามเดือน" */
+  cv: string | null;
+  /** ส่วนเบี่ยงเบนมาตรฐานของ R² จากการรันซ้ำ */
+  r2_std: number | null;
+  /** RMSE ของการทายค่าเฉลี่ย (โมเดลต้องต่ำกว่านี้) */
+  baseline_rmse: number | null;
+  /** ทดสอบอิสระกับ 20% ล่าสุด (มีเมื่อ ≥ 30 คู่) */
+  holdout: { n: number; from?: string; r2: number | null; rmse: number | null; mae?: number | null } | null;
+}
+
 export interface SensorEstimate {
   value: number | null;
   unit: string;
   /** calibrated = ปรับเทียบกับทุ่นแล้ว · estimated = สูตรงานวิจัย · model = Random Forest · pending = ยังคำนวณไม่ได้ */
   status: "calibrated" | "estimated" | "model" | "pending";
-  method: "dogliotti" | "landsat_st" | "rf";
+  method: "dogliotti" | "landsat_st" | "rf" | "rf_landsat";
   /** pending: ต้องการอะไรเพิ่ม */
   needs?: "landsat" | "buoy" | "cloud" | "quality";
   note?: string;
   /** ความขุ่นจากสูตรก่อนปรับเทียบ */
   raw?: number | null;
-  fit?: Partial<LinearFit> | null;
+  fit?: Partial<ModelFit> | null;
   /** DO อิ่มตัว (mg/L) เมื่อรู้อุณหภูมิ */
   do_sat?: number | null;
   /** ภาพ Landsat ที่ใช้คำนวณอุณหภูมิ */
@@ -71,7 +87,10 @@ export interface CalibrationSummary {
   updated_at: string | null;
   window_hours: number;
   linear: Partial<Record<"turbidity" | "temp", LinearFit>>;
-  models: Partial<Record<"do" | "ph" | "tds", Partial<LinearFit> & { features?: string[] }>>;
+  models: Partial<Record<"do" | "ph" | "tds", Partial<ModelFit> & { features?: string[] }>>;
+  /** คู่ที่ใช้เทรน DO/pH/TDS (ช่วงจับคู่แคบกว่า pairs) */
+  pairs_model?: number;
+  window_model_hours?: number;
   min_pairs: number;
   /** เกณฑ์ก่อนแสดงค่าจาก RF */
   gate?: { min_pairs: number; min_r2: number };

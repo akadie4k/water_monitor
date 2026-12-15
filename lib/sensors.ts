@@ -62,23 +62,40 @@ export interface SensorMeta {
 /** ลำดับเดียวกับแผงค่าจากทุ่น */
 export const SENSOR_META: readonly SensorMeta[] = [
   { key: "temp", label: "อุณหภูมิน้ำ", icon: "temp", digits: 1, method: "Landsat 8/9 แบนด์ความร้อน" },
-  { key: "ph", label: "ค่า pH", icon: "ph", digits: 2, method: "Random Forest" },
-  { key: "do", label: "ออกซิเจน (DO)", icon: "oxygen", digits: 2, method: "Random Forest + DO อิ่มตัว" },
+  { key: "ph", label: "ค่า pH", icon: "ph", digits: 2, method: "Machine learning" },
+  { key: "do", label: "ออกซิเจน (DO)", icon: "oxygen", digits: 2, method: "Machine learning + DO อิ่มตัว" },
   { key: "turbidity", label: "ความขุ่น", icon: "turbidity", digits: 1, method: "Dogliotti et al. 2015" },
-  { key: "tds", label: "ค่า TDS", icon: "tds", digits: 0, method: "Random Forest" },
+  { key: "tds", label: "ค่า TDS", icon: "tds", digits: 0, method: "Machine learning" },
+];
+
+/** ชื่อโมเดลที่ calibrate.py อาจเลือก */
+export const ALGO_NAMES: Record<string, string> = {
+  rf: "Random Forest",
+  et: "Extra Trees",
+  gbr: "Gradient Boosting",
+};
+
+/** feature ของโมเดล Sentinel-2 (ตรงกับ backend/app/sensors.py RF_FEATURES) — ใช้เมื่อ calibration ไม่ได้ส่งมา */
+export const RF_FEATURES = ["B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12", "NDCI", "NDTI", "T", "DOY"];
+
+const ML_REFS = [
+  "Shi et al. (2024). Ecological Informatics 82:102782",
+  "Breiman (2001). Random Forests. Machine Learning 45:5–32",
+  "Geurts, Ernst & Wehenkel (2006). Extremely randomized trees. Machine Learning 63:3–42",
 ];
 
 export const REFS: Record<SensorKey, string[]> = {
   temp: ["USGS. Landsat Collection 2 Level-2 Science Products"],
-  ph: ["Breiman (2001). Random Forests. Machine Learning 45:5–32", "Gholizadeh, Melesse & Reddi (2016). Sensors 16(8):1298"],
+  ph: [...ML_REFS, "Gholizadeh, Melesse & Reddi (2016). Sensors 16(8):1298"],
   do: [
     "Benson & Krause (1984). Limnology and Oceanography 29(3):620–632",
     "APHA (2017). Standard Methods, 23rd ed., Method 4500-O",
-    "Breiman (2001). Random Forests. Machine Learning 45:5–32",
+    "Beal, Özdoğan & Block (2024)",
+    ...ML_REFS,
   ],
   turbidity: [
     "Dogliotti, Ruddick, Nechad, Doxaran & Knaeps (2015). RSE 156:157–168",
     "Nechad, Ruddick & Park (2010). RSE 114:854–866",
   ],
-  tds: ["Breiman (2001). Random Forests. Machine Learning 45:5–32", "Gholizadeh, Melesse & Reddi (2016). Sensors 16(8):1298"],
+  tds: [...ML_REFS, "Gholizadeh, Melesse & Reddi (2016). Sensors 16(8):1298"],
 };
