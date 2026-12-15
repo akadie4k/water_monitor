@@ -20,6 +20,7 @@ export interface IndexRamp {
 }
 
 const TURB_PALETTE = ["#2c7bb6", "#abd9e9", "#ffffbf", "#fdae61", "#a6611a"] as const;
+const LST_PALETTE = ["#2c7bb6", "#abd9e9", "#ffffbf", "#fdae61", "#d7191c"] as const;
 const CHL_PALETTE = ["#2c7bb6", "#abd9e9", "#d9f0a3", "#78c679", "#238443", "#004529"] as const;
 
 /** สเกลสีของภาพซ้อน — ต้องตรงกับ VIS ใน backend/app/gee_client.py */
@@ -41,6 +42,12 @@ export const RAMPS: Record<RampKind, IndexRamp> = {
     lowLabel: "สาหร่ายน้อย", highLabel: "สาหร่ายมาก", estimate: false,
     note: "(B5−B4)/(B5+B4) ดัชนีไม่มีหน่วย ยิ่งสูงยิ่งมีคลอโรฟิลล์-a มาก",
     read: (s) => s.buoy?.NDCI,
+  },
+  lst: {
+    short: "อุณหภูมิ", name: "อุณหภูมิผิวน้ำ (Landsat)", unit: "°C", digits: 1, min: 24, max: 36, palette: LST_PALETTE,
+    lowLabel: "เย็น", highLabel: "ร้อน", estimate: true,
+    note: "ST_B10 × 0.00341802 + 149 − 273.15",
+    read: (s) => s.buoy?.TEMP,
   },
   chla: {
     short: "คลอโรฟิลล์-a", name: "คลอโรฟิลล์-a โดยประมาณ", unit: "µg/L", digits: 1, min: 0, max: 60, palette: CHL_PALETTE,

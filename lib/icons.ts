@@ -4,6 +4,9 @@
  */
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import {
+  faBolt,
+  faBookOpen,
+  faCalendarDays,
   faChartLine,
   faCheck,
   faChevronDown,
@@ -16,6 +19,9 @@ import {
   faCloudSun,
   faDroplet,
   faExpand,
+  faEye,
+  faFlask,
+  faHourglassHalf,
   faKeyboard,
   faLayerGroup,
   faLocationDot,
@@ -26,7 +32,10 @@ import {
   faRotate,
   faSatellite,
   faSatelliteDish,
+  faSquareRootVariable,
   faSun,
+  faTemperatureHalf,
+  faWind,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 
@@ -52,6 +61,16 @@ export const ICONS = {
   sun: faSun,
   cloudSun: faCloudSun,
   cloud: faCloud,
+
+  temp: faTemperatureHalf,
+  ph: faFlask,
+  oxygen: faWind,
+  turbidity: faEye,
+  tds: faBolt,
+  formula: faSquareRootVariable,
+  pending: faHourglassHalf,
+  book: faBookOpen,
+  calendar: faCalendarDays,
 
   success: faCircleCheck,
   error: faCircleExclamation,

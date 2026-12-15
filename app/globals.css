@@ -230,3 +230,66 @@
     display: none;
   }
 }
+
+
+/* ---------- ปฏิทิน (react-day-picker v9) ให้เข้ากับธีม ---------- */
+.swb-cal {
+  --rdp-accent-color: var(--color-lake);
+  --rdp-accent-background-color: var(--color-lake-soft);
+  --rdp-day-height: 40px;
+  --rdp-day-width: 40px;
+  --rdp-day_button-height: 36px;
+  --rdp-day_button-width: 36px;
+  --rdp-day_button-border-radius: 12px;
+  --rdp-selected-border: 2px solid var(--color-night);
+  --rdp-today-color: var(--color-buoy-deep);
+  --rdp-disabled-opacity: 0.28;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.swb-cal .rdp-dropdowns {
+  font-weight: 600;
+}
+.swb-cal .rdp-dropdown_root {
+  border-radius: 10px;
+}
+.swb-cal .rdp-weekday {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+/* จุดใต้ตัวเลข: น้ำเงิน = มีค่าที่ทุ่น, เทา = เมฆบังทุ่น */
+.swb-cal .swb-cal-data .rdp-day_button,
+.swb-cal .swb-cal-nodata .rdp-day_button {
+  position: relative;
+  font-weight: 600;
+}
+.swb-cal .swb-cal-data .rdp-day_button::after,
+.swb-cal .swb-cal-nodata .rdp-day_button::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 999px;
+  background: var(--color-lake);
+}
+.swb-cal .swb-cal-nodata .rdp-day_button {
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.swb-cal .swb-cal-nodata .rdp-day_button::after {
+  background: rgb(94 110 137 / 0.45);
+}
+.swb-cal .rdp-day:not(.rdp-disabled) .rdp-day_button:hover {
+  background: var(--color-haze);
+}
+.swb-cal .rdp-selected .rdp-day_button {
+  background: var(--color-night);
+  color: #fff;
+}
+.swb-cal .rdp-selected .rdp-day_button::after {
+  background: #fff;
+}

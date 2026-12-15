@@ -76,7 +76,17 @@ interface GeoJsonSourceLike {
 
 /** แผนที่เต็มกรอบ: ภาพดาวเทียมซ้อน + ขอบเขตสระ + หมุดทุ่น */
 export default function LakeMap({
-  center, aoi, fitBBox, fitPadding, overlay, overlayOpacity = 0.85, basemap, buoy, buoyName, buoyPopup, controlRef,
+  center,
+  aoi,
+  fitBBox,
+  fitPadding,
+  overlay,
+  overlayOpacity = 0.85,
+  basemap,
+  buoy,
+  buoyName,
+  buoyPopup,
+  controlRef,
 }: LakeMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -112,24 +122,36 @@ export default function LakeMap({
     if (!map || !b) return;
     const el = map.getContainer();
     const p = padRef.current;
-    // กันขอบรวมกันเกินขนาดแผนที่ (จอเตี้ย) — MapLibre จะเตือนและไม่ซูม
-    const sx = Math.min(1, (el.clientWidth - 80) / Math.max(1, p.left + p.right));
-    const sy = Math.min(1, (el.clientHeight - 80) / Math.max(1, p.top + p.bottom));
+    // กันขอบรวมกันเกินขนาดแผนที่ในกรอบสี่เหลี่ยมผืนผ้าแนวนอน
+    const sx = Math.min(1, Math.max(0.15, (el.clientWidth - 28) / Math.max(1, p.left + p.right)));
+    const sy = Math.min(1, Math.max(0.15, (el.clientHeight - 28) / Math.max(1, p.top + p.bottom)));
     map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {
       padding: { top: p.top * sy, bottom: p.bottom * sy, left: p.left * sx, right: p.right * sx },
-      maxZoom: 17,
+      maxZoom: 18,
       duration: animate && !reduceRef.current ? 600 : 0,
     });
   }, []);
 
+  const handleZoomIn = useCallback(() => {
+    mapRef.current?.zoomIn({ duration: reduceRef.current ? 0 : 250 });
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    mapRef.current?.zoomOut({ duration: reduceRef.current ? 0 : 250 });
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    fit(true);
+  }, [fit]);
+
   useImperativeHandle(
     controlRef,
     () => ({
-      resetView: () => fit(true),
-      zoomIn: () => mapRef.current?.zoomIn({ duration: reduceRef.current ? 0 : 250 }),
-      zoomOut: () => mapRef.current?.zoomOut({ duration: reduceRef.current ? 0 : 250 }),
+      resetView: handleResetView,
+      zoomIn: handleZoomIn,
+      zoomOut: handleZoomOut,
     }),
-    [fit],
+    [handleResetView, handleZoomIn, handleZoomOut],
   );
 
   // สร้างแผนที่ครั้งเดียว
@@ -190,7 +212,9 @@ export default function LakeMap({
     if (!ready || !map) return;
     map.setLayoutProperty("osm", "visibility", basemap === "osm" ? "visible" : "none");
     map.setLayoutProperty("sat", "visibility", basemap === "sat" ? "visible" : "none");
-    if (map.getLayer("aoi-line")) map.setPaintProperty("aoi-line", "line-color", basemap === "osm" ? themeColor("night") : "#ffffff");
+    if (map.getLayer("aoi-line")) {
+      map.setPaintProperty("aoi-line", "line-color", basemap === "osm" ? themeColor("night") : "#ffffff");
+    }
   }, [ready, basemap]);
 
   // ขอบเขตสระ
@@ -208,7 +232,11 @@ export default function LakeMap({
       id: "aoi-line",
       type: "line",
       source: "aoi",
-      paint: { "line-color": basemap === "osm" ? themeColor("night") : "#ffffff", "line-width": 1.6, "line-dasharray": [3, 2] },
+      paint: {
+        "line-color": basemap === "osm" ? themeColor("night") : "#ffffff",
+        "line-width": 1.6,
+        "line-dasharray": [3, 2],
+      },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, aoi]);
@@ -289,7 +317,14 @@ export default function LakeMap({
     const lib = libRef.current;
     markerEl.current?.setAttribute("aria-expanded", String(bubbleOpen));
     if (!ready || !map || !lib || !buoy || !bubbleOpen || !bubbleEl) return;
-    const popup = new lib.Popup({ anchor: "bottom", offset: 20, closeButton: true, closeOnClick: true, maxWidth: "300px", focusAfterOpen: false })
+    const popup = new lib.Popup({
+      anchor: "bottom",
+      offset: 20,
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "300px",
+      focusAfterOpen: false,
+    })
       .setLngLat([buoy.lon, buoy.lat])
       .setDOMContent(bubbleEl)
       .addTo(map);
@@ -319,6 +354,43 @@ export default function LakeMap({
         role="region"
         aria-label="แผนที่สระพร้อมภาพดาวเทียมซ้อน"
       />
+      {ready && (
+        <div
+          className="pointer-events-auto absolute top-2 right-2 z-10 flex flex-col overflow-hidden rounded-md border border-slate-200/90 bg-white/95 shadow-sm backdrop-blur-sm"
+          role="group"
+          aria-label="ควบคุมการซูมแผนที่"
+        >
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            className="grid h-6 w-6 place-items-center border-b border-slate-200/80 text-xs font-semibold text-ink transition-colors hover:bg-slate-100 active:bg-slate-200"
+            aria-label="ซูมเข้า"
+            title="ซูมเข้า"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            className="grid h-6 w-6 place-items-center border-b border-slate-200/80 text-xs font-semibold text-ink transition-colors hover:bg-slate-100 active:bg-slate-200"
+            aria-label="ซูมออก"
+            title="ซูมออก"
+          >
+            −
+          </button>
+          {fitBBox && (
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="grid h-6 w-6 place-items-center text-[9px] font-medium text-ink transition-colors hover:bg-slate-100 active:bg-slate-200"
+              aria-label="กลับมุมมองทั้งสระ"
+              title="กลับมุมมองทั้งสระ"
+            >
+              Fit
+            </button>
+          )}
+        </div>
+      )}
       {!ready && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted" aria-hidden="true">
           กำลังโหลดแผนที่…

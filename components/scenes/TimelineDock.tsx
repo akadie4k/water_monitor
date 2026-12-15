@@ -1,13 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Icon from "@/components/ui/Icon";
 import SceneStrip from "./SceneStrip";
+import SceneCalendar from "./SceneCalendar";
 import { CHART_SERIES } from "@/components/charts/IndexChart";
 import { toDate } from "@/lib/format";
-import { MIN_CLEAR_FRAC } from "@/lib/indices";
-import type { Scene } from "@/lib/types";
+import { MIN_CLEAR_FRAC, RAMPS } from "@/lib/indices";
+import type { Scene, Source } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 const IndexChart = dynamic(() => import("@/components/charts/IndexChart"), {
@@ -39,6 +40,9 @@ export interface TimelineDockProps {
   chartOpen: boolean;
   onChartOpen: (v: boolean) => void;
   loading: boolean;
+  /** แหล่งภาพที่กำลังดู */
+  source: Source;
+  onSource: (s: Source) => void;
   /** แสดงแทนแถบเมื่อยังไม่มีภาพ */
   empty?: ReactNode;
   className?: string;
@@ -58,6 +62,8 @@ export default function TimelineDock({
   chartOpen,
   onChartOpen,
   loading,
+  source,
+  onSource,
   empty,
   className,
 }: TimelineDockProps) {
@@ -66,6 +72,14 @@ export default function TimelineDock({
   const [onlyBuoyData, setOnlyBuoyData] = useState<boolean>(false);
 
   const hasScenes = allScenes.length > 0;
+  const landsat = source === "landsat";
+
+  // เปลี่ยนแหล่งภาพ = ล้างตัวกรองปี/เดือน (ช่วงปีของ Sentinel-2 กับ Landsat ไม่เท่ากัน)
+  useEffect(() => {
+    setSelectedYear("all");
+    setSelectedMonth("all");
+    setOnlyBuoyData(false);
+  }, [source]);
   const withData = allScenes.filter((s) => s.buoy_has_data).length;
 
   // 1. สกัดรายการปีและเดือนที่มีภาพจริงทั้งหมด (เรียงจากใหม่ไปเก่า)
@@ -168,8 +182,33 @@ export default function TimelineDock({
       aria-label="เลือกวันที่ของภาพ"
       className={cn("rounded-panel border border-slate-200/80 bg-white p-3.5 shadow-float sm:p-4", className)}
     >
+      {/* สลับแหล่งภาพ */}
+      <div role="radiogroup" aria-label="แหล่งภาพ" className="mb-3 inline-grid grid-cols-2 gap-1 rounded-control bg-haze p-1">
+        {(
+          [
+            ["s2", "Sentinel-2", "ความขุ่น · คลอโรฟิลล์"],
+            ["landsat", "Landsat 8/9", "อุณหภูมิผิวน้ำ"],
+          ] as const
+        ).map(([k, name, sub]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={source === k}
+            onClick={() => onSource(k)}
+            className={cn(
+              "flex min-h-10 flex-col items-start justify-center rounded-[9px] px-3 py-1 text-left transition-colors",
+              source === k ? "bg-night text-white shadow-sm" : "text-body hover:bg-white",
+            )}
+          >
+            <span className="text-[13px] leading-tight font-semibold">{name}</span>
+            <span className={cn("text-[11px] leading-tight", source === k ? "text-[#a9b6cf]" : "text-muted")}>{sub}</span>
+          </button>
+        ))}
+      </div>
+
       {/* ลิ้นชักกราฟค่าดัชนี (กางขึ้นด้านบน) */}
-      {chartOpen && hasScenes && (
+      {chartOpen && hasScenes && !landsat && (
         <div className="drawer-in mb-3.5 border-b border-slate-200/80 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-1">
             <h2 className="text-[15px] font-semibold text-ink">ค่าดัชนีที่จุดวางทุ่น</h2>
@@ -212,8 +251,16 @@ export default function TimelineDock({
               </span>
             </div>
 
-            {/* ตัวกรองด่วน: ฟ้าโปร่ง / มีค่าจุดทุ่น / ล้างตัวกรอง */}
+            {/* ตัวกรองด่วน: ปฏิทิน / ฟ้าโปร่ง / มีค่าจุดทุ่น / ล้างตัวกรอง */}
             <div className="flex flex-wrap items-center gap-2">
+              <SceneCalendar
+                scenes={filteredScenes}
+                enabledIds={effectiveEnabledIds}
+                selected={selected}
+                onSelect={onSelect}
+                size="sm"
+                placement="down"
+              />
               <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 text-xs text-body select-none hover:bg-slate-100">
                 <input
                   type="checkbox"
@@ -225,7 +272,7 @@ export default function TimelineDock({
                   aria-hidden="true"
                   className="relative h-4 w-7 rounded-full bg-slate-300 transition-colors peer-checked:bg-blue-600 after:absolute after:top-0.5 after:left-0.5 after:size-3 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-3"
                 />
-                <span>ฟ้าโปร่ง ≥{Math.round(MIN_CLEAR_FRAC * 100)}%</span>
+                <span>{landsat ? "เฉพาะภาพที่มีอุณหภูมิ" : <>ฟ้าโปร่ง ≥{Math.round(MIN_CLEAR_FRAC * 100)}%</>}</span>
               </label>
 
               <button
@@ -358,6 +405,7 @@ export default function TimelineDock({
                 enabledIds={effectiveEnabledIds}
                 selectedId={selected?.image_id ?? null}
                 onSelect={onSelect}
+                ramp={landsat ? RAMPS.lst : RAMPS.ndti}
               />
             ) : (
               <div className="flex h-[84px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 text-center">
@@ -377,6 +425,7 @@ export default function TimelineDock({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {!landsat && (
           <button
             type="button"
             aria-pressed={chartOpen}
@@ -390,6 +439,7 @@ export default function TimelineDock({
             <Icon name="chart" size={13} />
             {chartOpen ? "ซ่อนกราฟ" : "กราฟดัชนี"}
           </button>
+          )}
         </div>
       </div>
     </section>
