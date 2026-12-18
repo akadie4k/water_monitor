@@ -15,6 +15,14 @@ export interface UseLandsat {
   reload: () => void;
 }
 
+function toSceneArray(data: unknown): Scene[] {
+  if (Array.isArray(data)) return data as Scene[];
+  if (data && typeof data === "object" && Array.isArray((data as { scenes?: unknown }).scenes)) {
+    return (data as { scenes: Scene[] }).scenes;
+  }
+  return [];
+}
+
 /** ภาพ Landsat 8/9 (อุณหภูมิผิวน้ำ) ของพื้นที่ — โหลดครั้งแรกเมื่อ `enabled` */
 export function useLandsat(site: SiteSlug, enabled: boolean): UseLandsat {
   const [all, setAll] = useState<Scene[]>([]);
@@ -32,8 +40,9 @@ export function useLandsat(site: SiteSlug, enabled: boolean): UseLandsat {
     setError(null);
     siteApi(site)
       .landsat()
-      .then((list) => {
+      .then((raw: unknown) => {
         if (cancelled) return;
+        const list = toSceneArray(raw);
         setAll(list);
         setLoaded(key);
         setSelectedId((cur) =>

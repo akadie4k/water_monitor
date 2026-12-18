@@ -68,6 +68,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
   const [basemap, setBasemap] = useState<Basemap>("sat");
   const [chartOpen, setChartOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [mapExpanded, setMapExpanded] = useState(false);
   // แหล่งภาพบนแถบวันที่: Sentinel-2 (ความขุ่น/คลอโรฟิลล์) หรือ Landsat 8/9 (อุณหภูมิ)
   const [source, setSource] = useState<Source>("s2");
   const ls = useLandsat(slug, source === "landsat");
@@ -88,6 +89,16 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
   };
   const ov = useOverlay(cur.selected, kind, s.store?.aoi_bbox, slug);
   const mapCtl = useRef<LakeMapHandle | null>(null);
+  const expandedMapCtl = useRef<LakeMapHandle | null>(null);
+
+  useEffect(() => {
+    if (!mapExpanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMapExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mapExpanded]);
 
   const buoy = s.store?.buoy ?? null;
   const allScenes = cur.all;
@@ -166,22 +177,24 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
 
   // เว้นขอบให้พ้นปุ่มซูม (ขวาบน) และสเกลสีย่อ (ซ้ายล่างบนมือถือ)
   const padding: Padding = desktop
-    ? { top: 40, left: 40, right: 72, bottom: 40 }
-    : { top: 24, left: 24, right: 64, bottom: 56 };
+    ? { top: 28, left: 28, right: 64, bottom: 28 }
+    : { top: 20, left: 20, right: 56, bottom: 44 };
 
   const ramp = kind === "truecolor" ? null : RAMPS[kind];
 
   const footer = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <RefreshButton
-        refreshing={s.refreshing}
-        onRefresh={async () => {
-          const r = await s.refresh();
-          ls.reload(); // backend ดึง Landsat ในรอบเดียวกัน
-          return r;
-        }}
-      />
-      <p className="text-xs text-[#a9b6cf]">
+    <div className="relative z-10 flex w-full flex-nowrap items-center justify-between gap-2">
+      <div className="w-fit shrink-0 [&_button]:w-auto [&_button]:px-3 [&_button]:py-1.5 [&_button]:text-xs">
+        <RefreshButton
+          refreshing={s.refreshing}
+          onRefresh={async () => {
+            const r = await s.refresh();
+            ls.reload(); // backend ดึง Landsat ในรอบเดียวกัน
+            return r;
+          }}
+        />
+      </div>
+      <p className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px] text-[#a9b6cf] tabular-nums">
         {s.store?.updated_at ? <>ดึงล่าสุด {fmtDateTime(s.store.updated_at)} น.</> : "ยังไม่เคยดึงข้อมูล"}
       </p>
     </div>
@@ -194,9 +207,20 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
         reading={MOCK_BUOY_READING}
         loading={false}
       />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px] xl:items-start">
-        {/* กรอบแผนที่ (มือถืออยู่บนสุด, เดสก์ท็อปอยู่กลาง) */}
-        <div className="relative h-[60svh] min-h-[380px] overflow-hidden rounded-panel bg-[#dfe6f1] shadow-float md:col-span-2 md:h-[min(62svh,640px)] xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:h-full">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px]">
+        {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม */}
+        <div className="relative z-20 order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1 xl:min-h-[430px]">
+          <SceneCard
+            scene={cur.selected}
+            kind={kind}
+            loading={cur.loading}
+            footer={footer}
+            className="h-full"
+          />
+        </div>
+
+        {/* คอลัมน์กลาง: กรอบแผนที่สี่เหลี่ยมผืนผ้าแนวนอน */}
+        <div className="relative z-10 aspect-[16/9] max-h-[340px] w-full overflow-hidden rounded-panel bg-[#dfe6f1] shadow-float md:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:aspect-auto xl:h-[430px] xl:max-h-[430px]">
           <LakeMap
             center={buoy ? [buoy.lon, buoy.lat] : site.center}
             aoi={s.aoi?.geometry}
@@ -235,7 +259,12 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             </p>
           )}
 
-          <MapControls ctl={mapCtl} className="absolute top-3 right-3 z-10 flex flex-col" />
+          <MapControls
+            ctl={mapCtl}
+            expanded={false}
+            onToggleExpand={() => setMapExpanded(true)}
+            className="absolute top-3 right-3 z-10 flex flex-col"
+          />
 
           {/* สเกลสีย่อบนแผนที่ (จอเล็ก — จอกว้างดูในแผงชั้นข้อมูลข้างๆ) */}
           {ramp && (
@@ -249,24 +278,8 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
           )}
         </div>
 
-       {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม + การ์ดกราฟ AI วิเคราะห์ DO */}
-       <div className="order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1 xl:h-full">
-          <SceneCard
-            scene={cur.selected}
-            kind={kind}
-            loading={cur.loading}
-            footer={footer}
-          />
-
-          <DoAiChartCard
-            points={MOCK_DO_AI_SERIES}
-            loading={false}
-            className="min-h-[470px] flex-1"
-          />
-        </div>
-
-        {/* คอลัมน์ขวา (ข้างแผนที่): ชั้นข้อมูล + ค่า 5 พารามิเตอร์จากทุ่น */}
-        <div className="order-3 flex flex-col gap-3 sm:gap-4 md:self-start xl:order-none xl:col-start-3 xl:row-start-1 xl:h-full">
+        {/* คอลัมน์ขวา: แผงชั้นข้อมูล */}
+        <div className="relative z-10 order-3 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-3 xl:row-start-1 xl:h-[430px]">
           <LayerPanel
             kind={kind}
             onKind={setKind}
@@ -277,14 +290,22 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             loading={ov.loading}
             error={ov.error}
             source={source}
-            className="flex-1"
+            className="h-full"
           />
-</div>
-          
+        </div>
 
-        {/* แถบไทม์ไลน์ด้านล่าง */}
+        {/* แถวล่างใต้แผนที่เต็ม 3 คอลัมน์: การ์ดกราฟ AI พยากรณ์ DO */}
+        <div className="relative z-0 order-4 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-2">
+          <DoAiChartCard
+            points={MOCK_DO_AI_SERIES}
+            loading={false}
+            className="h-[310px] w-full sm:h-[330px] xl:h-[340px]"
+          />
+        </div>
+
+        {/* แถบไทม์ไลน์ */}
         <TimelineDock
-          className="order-1 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-2"
+          className="order-1 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-3"
           allScenes={allScenes}
           enabledIds={enabledIds}
           selected={cur.selected}
@@ -322,18 +343,94 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
 
         {/* ค่าประมาณเซนเซอร์ 5 ตัวจากดาวเทียม + วิธีคำนวณ */}
         <SensorEstimatePanel
-          className="order-4 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-3"
+          className="order-5 md:col-span-2 xl:order-none xl:col-span-3 xl:row-start-4"
           scene={cur.selected}
           calibration={s.store?.calibration}
           landsat={s.store?.landsat_summary}
           loading={cur.loading}
         />
       </div>
+
+      {mapExpanded && (
+        <div
+          onClick={() => setMapExpanded(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="แผนที่แบบขยายเต็มจอ"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex w-full max-w-[1440px] flex-col overflow-hidden rounded-panel border border-slate-200 bg-white p-4 shadow-2xl sm:p-5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-lake" />
+                <h3 className="text-base font-semibold text-ink sm:text-lg">
+                  แผนที่ติดตามพื้นที่ — {site.name ?? BUOY_ID}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapExpanded(false)}
+                aria-label="ปิดหน้าต่างขยายแผนที่"
+                className="flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-slate-200"
+              >
+                <span>ย่อแผนที่ (ESC)</span>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+
+            <div className="relative h-[72vh] min-h-[460px] w-full overflow-hidden rounded-2xl bg-[#dfe6f1]">
+              <LakeMap
+                center={buoy ? [buoy.lon, buoy.lat] : site.center}
+                aoi={s.aoi?.geometry}
+                fitBBox={s.store?.aoi_bbox}
+                fitPadding={padding}
+                overlay={ov.overlay}
+                overlayOpacity={opacity}
+                basemap={basemap}
+                buoy={buoy}
+                buoyName={`ทุ่น ${BUOY_ID}`}
+                buoyPopup={<BuoyPopup buoyId={BUOY_ID} scene={cur.selected} />}
+                controlRef={expandedMapCtl}
+              />
+
+              <MapControls
+                ctl={expandedMapCtl}
+                expanded
+                onToggleExpand={() => setMapExpanded(false)}
+                className="absolute top-3 right-3 z-10 flex flex-col"
+              />
+
+              {ramp && (
+                <div className="absolute bottom-3 left-3 z-10 w-52 rounded-xl bg-white/95 px-3 py-2 text-xs shadow-float backdrop-blur">
+                  <span className="block h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${ramp.palette.join(",")})` }} />
+                  <span className="mt-1 flex justify-between text-muted">
+                    <span>{ramp.lowLabel}</span>
+                    <span>{ramp.highLabel}</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
 
-function MapControls({ ctl, className }: { ctl: React.RefObject<LakeMapHandle | null>; className?: string }) {
+function MapControls({
+  ctl,
+  expanded = false,
+  onToggleExpand,
+  className,
+}: {
+  ctl: React.RefObject<LakeMapHandle | null>;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  className?: string;
+}) {
   const btn = "grid size-11 place-items-center text-ink transition-colors hover:bg-lake-soft hover:text-lake";
   return (
     <div className={cn("overflow-hidden rounded-2xl bg-white/95 shadow-float backdrop-blur", className)}>
@@ -346,6 +443,23 @@ function MapControls({ ctl, className }: { ctl: React.RefObject<LakeMapHandle | 
       <button type="button" aria-label="กลับไปดูทั้งสระ" title="กลับไปดูทั้งสระ" onClick={() => ctl.current?.resetView()} className={btn}>
         <Icon name="resetView" size={14} />
       </button>
+      {onToggleExpand && (
+        <button
+          type="button"
+          aria-label={expanded ? "ย่อแผนที่" : "ขยายแผนที่"}
+          title={expanded ? "ย่อแผนที่" : "ขยายแผนที่"}
+          onClick={onToggleExpand}
+          className={cn(btn, "border-t border-slate-200/70")}
+        >
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            {expanded ? (
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 9V4m0 0H4m0 0l5 5M15 9h5m0 0V4m0 0l-5 5M9 15v5m0 0H4m0 0l5-5m6 5h5m0 0v5m0 0l-5-5" />
+            ) : (
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            )}
+          </svg>
+        </button>
+      )}
     </div>
   );
 }
