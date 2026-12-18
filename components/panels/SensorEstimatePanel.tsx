@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from "react";
 import Icon from "@/components/ui/Icon";
 import { fmtDate } from "@/lib/format";
-import { DOGLIOTTI, REFS, SENSOR_META, doSat, turbidityBreakdown, type SensorMeta } from "@/lib/sensors";
+import { ALGO_NAMES, DOGLIOTTI, REFS, RF_FEATURES, SENSOR_META, doSat, turbidityBreakdown, type SensorMeta } from "@/lib/sensors";
 import type { CalibrationSummary, Scene, SceneStore, SensorEstimate, SensorKey } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 const TAG: Record<SensorEstimate["status"], { text: string; cls: string }> = {
   estimated: { text: "สูตรงานวิจัย", cls: "bg-buoy-soft text-buoy-deep" },
   calibrated: { text: "ปรับเทียบกับทุ่นแล้ว", cls: "bg-lake-soft text-lake" },
-  model: { text: "โมเดล RF", cls: "bg-lake-soft text-lake" },
+  model: { text: "โมเดล ML", cls: "bg-lake-soft text-lake" },
   pending: { text: "ยังคำนวณไม่ได้", cls: "bg-slate-100 text-muted" },
 };
 
@@ -34,10 +34,16 @@ export interface SensorEstimatePanelProps {
 /** ค่าประมาณเซนเซอร์ 5 ตัวจากภาพดาวเทียม + วิธีคำนวณของแต่ละค่า */
 export default function SensorEstimatePanel({ scene, calibration, landsat, loading, className }: SensorEstimatePanelProps) {
   const [open, setOpen] = useState<SensorKey>("turbidity");
-  const pairs = calibration?.pairs ?? 0;
+  // คู่ที่ใช้เทรน DO/pH/TDS จริง (ช่วงจับคู่แคบกว่าคู่ของความขุ่น/อุณหภูมิ)
+  const pairs = calibration?.pairs_model ?? calibration?.pairs ?? 0;
+  const windowH = calibration?.window_model_hours ?? calibration?.window_hours ?? 0.5;
   const minPairs = calibration?.min_pairs ?? 10;
   const sensors = scene?.sensors;
   const active = SENSOR_META.find((m) => m.key === open)!;
+  const algo = open === "do" || open === "ph" || open === "tds"
+    ? (sensors?.[open]?.fit?.algo ?? calibration?.models?.[open]?.algo)
+    : null;
+  const features = (open === "do" || open === "ph" || open === "tds" ? calibration?.models?.[open]?.features : null) ?? RF_FEATURES;
 
   return (
     <section
@@ -60,7 +66,7 @@ export default function SensorEstimatePanel({ scene, calibration, landsat, loadi
             )}
           </p>
         </div>
-        <CalibrationMeter pairs={pairs} minPairs={minPairs} />
+        <CalibrationMeter pairs={pairs} minPairs={minPairs} windowH={windowH} />
       </header>
 
       {loading ? (
@@ -94,14 +100,18 @@ export default function SensorEstimatePanel({ scene, calibration, landsat, loadi
             <Icon name="formula" size={13} className="text-lake" />
             วิธีคำนวณ{active.label}
           </h3>
-          <span className="text-xs text-muted">{active.method}</span>
+          <span className="text-xs text-muted">{algo ? `${ALGO_NAMES[algo] ?? algo}${open === "do" ? " + DO อิ่มตัว" : ""}` : active.method}</span>
         </div>
         <div className="mt-3 text-sm text-body">
           {open === "turbidity" && <TurbidityHow scene={scene} est={sensors?.turbidity} />}
           {open === "temp" && <TempHow est={sensors?.temp} landsat={landsat} />}
-          {open === "do" && <DoHow est={sensors?.do} pairs={pairs} minPairs={minPairs} />}
+          {open === "do" && (
+            <DoHow est={sensors?.do} pairs={pairs} minPairs={minPairs} windowH={windowH} gate={calibration?.gate}
+              model={calibration?.models?.do} features={features} />
+          )}
           {(open === "ph" || open === "tds") && (
-            <RfHow sensor={open} pairs={pairs} minPairs={minPairs} gate={calibration?.gate} est={sensors?.[open]} />
+            <RfHow sensor={open} pairs={pairs} minPairs={minPairs} windowH={windowH} gate={calibration?.gate}
+              est={sensors?.[open]} model={calibration?.models?.[open]} features={features} />
           )}
         </div>
         <ul className="mt-4 space-y-0.5 border-t border-slate-200/80 pt-3 text-xs text-muted">
@@ -117,10 +127,10 @@ export default function SensorEstimatePanel({ scene, calibration, landsat, loadi
   );
 }
 
-function CalibrationMeter({ pairs, minPairs }: { pairs: number; minPairs: number }) {
+function CalibrationMeter({ pairs, minPairs, windowH }: { pairs: number; minPairs: number; windowH: number }) {
   const pct = Math.min(100, Math.round((pairs / minPairs) * 100));
   return (
-    <div className="w-full max-w-[260px] sm:w-[260px]" title="คู่ข้อมูลดาวเทียม–ทุ่น ภายใน ±3 ชม. จากเวลาดาวเทียมผ่าน">
+    <div className="w-full max-w-[260px] sm:w-[260px]" title={`คู่ข้อมูลดาวเทียม–ทุ่น ภายใน ±${fmtWindow(windowH)} จากเวลาดาวเทียมผ่าน (ใช้เทรน DO, pH, TDS)`}>
       <div className="flex items-baseline justify-between text-xs">
         <span className="text-muted">คู่ข้อมูลสำหรับปรับเทียบ</span>
         <span className="font-semibold text-ink tabular-nums">
@@ -381,7 +391,17 @@ function TempHow({ est, landsat }: { est?: SensorEstimate; landsat?: SceneStore[
   );
 }
 
-function DoHow({ est, pairs, minPairs }: { est?: SensorEstimate; pairs: number; minPairs: number }) {
+function DoHow({
+  est, pairs, minPairs, windowH, gate, model, features,
+}: {
+  est?: SensorEstimate;
+  pairs: number;
+  minPairs: number;
+  windowH: number;
+  gate?: { min_pairs: number; min_r2: number };
+  model?: ModelInfo;
+  features: string[];
+}) {
   const [t, setT] = useState(29);
   const sat = doSat(t);
   return (
@@ -416,9 +436,13 @@ function DoHow({ est, pairs, minPairs }: { est?: SensorEstimate; pairs: number; 
           <p className="text-[13px] text-muted">จากอุณหภูมิของภาพนี้: DO อิ่มตัว {est.do_sat.toFixed(2)} mg/L</p>
         )}
       </Step>
-      <Step n={2} title="DO จริง: Random Forest ที่เทรนกับค่าทุ่นของสระนี้">
-        <RfEq />
+      <Step n={2} title={`DO จริง: ${algoTitle(est, model)} ที่เทรนกับค่าทุ่นของสระนี้`}>
+        <MatchNote windowH={windowH} />
+        <RfEq features={features} />
         <PairsNote pairs={pairs} minPairs={minPairs} />
+      </Step>
+      <Step n={3} title="เทียบ 3 โมเดลแล้ววัดความแม่นยำก่อนแสดง">
+        <AccuracyNote est={est} model={model} gate={gate} />
       </Step>
       <li className="pl-10 text-xs text-muted">
         DO ไม่มีผลต่อการสะท้อนแสงโดยตรง และดาวเทียมผ่านราว 10:00–10:30 น. ค่าที่ได้จึงไม่ใช่ DO ต่ำสุดช่วงเช้ามืด
@@ -428,26 +452,27 @@ function DoHow({ est, pairs, minPairs }: { est?: SensorEstimate; pairs: number; 
 }
 
 function RfHow({
-  sensor, pairs, minPairs, gate, est,
+  sensor, pairs, minPairs, windowH, gate, est, model, features,
 }: {
   sensor: "ph" | "tds";
   pairs: number;
   minPairs: number;
+  windowH: number;
   gate?: { min_pairs: number; min_r2: number };
   est?: SensorEstimate;
+  model?: ModelInfo;
+  features: string[];
 }) {
   return (
     <ol>
       <Step n={1} title="จับคู่ข้อมูลดาวเทียมกับทุ่น">
-        <p className="text-[13px]">
-          ใช้ค่าเฉลี่ยรอบจุดทุ่น (ราว 3×3 พิกเซล) คู่กับค่าเฉลี่ยของทุ่นภายใน ±3 ชม. จากเวลาดาวเทียมผ่าน
-        </p>
+        <MatchNote windowH={windowH} />
       </Step>
-      <Step n={2} title={`ทำนาย ${sensor === "ph" ? "pH" : "TDS"} ด้วย Random Forest`}>
-        <RfEq />
+      <Step n={2} title={`ทำนาย ${sensor === "ph" ? "pH" : "TDS"} ด้วย ${algoTitle(est, model)}`}>
+        <RfEq features={features} />
         <PairsNote pairs={pairs} minPairs={minPairs} />
       </Step>
-      <Step n={3} title="วัดความแม่นยำด้วย cross-validation แล้วแสดงเฉพาะเมื่อผ่านเกณฑ์">
+      <Step n={3} title="เทียบ 3 โมเดลแล้ววัดความแม่นยำก่อนแสดง">
         <Eq>
           RMSE = √<span className="border-t border-current px-1">(1/n) Σ (y<sub>i</sub> − ŷ<sub>i</sub>)²</span>
           <span className="mx-3 text-line">|</span>
@@ -455,10 +480,7 @@ function RfHow({
           <span className="mx-3 text-line">|</span>
           R² = 1 − <Frac n={<>Σ (y<sub>i</sub> − ŷ<sub>i</sub>)²</>} d={<>Σ (y<sub>i</sub> − ȳ)²</>} />
         </Eq>
-        <p className="text-[13px] text-muted">
-          แสดงบนหน้าเว็บเมื่อ R² ≥ {gate?.min_r2 ?? 0.5} และมีอย่างน้อย {gate?.min_pairs ?? 20} คู่
-          {est?.fit?.r2 != null && <> · ตอนนี้ R² = {est.fit.r2.toFixed(2)} จาก {est.fit.n} คู่</>}
-        </p>
+        <AccuracyNote est={est} model={model} gate={gate} />
       </Step>
       <li className="pl-10 text-xs text-muted">
         {sensor === "ph" ? "pH" : "TDS"} ไม่มีผลต่อการสะท้อนแสงโดยตรง จึงไม่มีสูตรฟิสิกส์ โมเดลใช้ได้กับแหล่งน้ำที่เทรนเท่านั้น
@@ -467,13 +489,76 @@ function RfHow({
   );
 }
 
-function RfEq() {
+type ModelInfo = NonNullable<CalibrationSummary["models"]["do"]>;
+
+const fmtWindow = (h: number) => (h < 1 ? `${Math.round(h * 60)} นาที` : `${h} ชม.`);
+
+function algoTitle(est?: SensorEstimate, model?: ModelInfo) {
+  const a = est?.fit?.algo ?? model?.algo;
+  return a ? ALGO_NAMES[a] ?? a : "โมเดลต้นไม้ตัดสินใจ";
+}
+
+function MatchNote({ windowH }: { windowH: number }) {
+  return (
+    <p className="text-[13px]">
+      ใช้ค่าเฉลี่ยรอบจุดทุ่น (ราว 3×3 พิกเซล) คู่กับค่าเฉลี่ยของทุ่นภายใน ±{fmtWindow(windowH)} จากเวลาดาวเทียมผ่าน
+      <span className="text-muted"> — ช่วงแคบเพราะ DO และ pH เปลี่ยนเร็วระหว่างวัน</span>
+    </p>
+  );
+}
+
+function RfEq({ features }: { features: string[] }) {
   return (
     <Eq>
       ŷ = <Frac n="1" d="B" /> Σ<sub>b=1..B</sub> h<sub>b</sub>(x)
       <span className="mx-3 text-line">|</span>
-      x = [<R b="B2" />, <R b="B3" />, <R b="B4" />, <R b="B5" />, <R b="B8" />, <R b="B8A" />, NDCI, T, DOY]
+      x = [
+      {features.map((f, i) => (
+        <span key={f}>
+          {i > 0 && ", "}
+          {/^B\d/.test(f) ? <R b={f} /> : f}
+        </span>
+      ))}
+      ]
     </Eq>
+  );
+}
+
+/** ผลเทียบโมเดลจาก calibrate.py: CV แบ่งตามเดือน รันซ้ำ 5 รอบ เทียบ baseline และทดสอบอิสระ */
+function AccuracyNote({ est, model, gate }: { est?: SensorEstimate; model?: ModelInfo; gate?: { min_pairs: number; min_r2: number } }) {
+  const f = { ...model, ...est?.fit };
+  const beats = f.rmse != null && f.baseline_rmse != null ? f.rmse < f.baseline_rmse : null;
+  return (
+    <div className="space-y-1.5 text-[13px]">
+      <p>
+        เทรน Random Forest, Extra Trees และ Gradient Boosting แล้วเลือกตัวที่ RMSE ต่ำสุด · แบ่ง cross-validation ตามเดือน
+        (ข้อมูลเดือนเดียวกันอยู่กลุ่มเดียวกัน) และรันซ้ำ 5 รอบเพื่อดูความเสถียร
+      </p>
+      {f.r2 != null ? (
+        <ul className="space-y-0.5 tabular-nums">
+          <li>
+            {f.algo ? ALGO_NAMES[f.algo] ?? f.algo : "โมเดล"}: R² = {f.r2.toFixed(2)}
+            {f.r2_std != null && <> ± {f.r2_std.toFixed(2)}</>} · RMSE {fmt(f.rmse, 2)} จาก {f.n} คู่
+          </li>
+          {f.baseline_rmse != null && (
+            <li className={beats === false ? "text-buoy-deep" : undefined}>
+              เทียบการทายค่าเฉลี่ย: RMSE {f.baseline_rmse.toFixed(2)}
+              {beats === false ? " — โมเดลยังไม่ดีกว่าการทายค่าเฉลี่ย" : ""}
+            </li>
+          )}
+          {f.holdout && (
+            <li>
+              ทดสอบอิสระกับ {f.holdout.n} คู่ล่าสุด: R² {fmt(f.holdout.r2, 2)} · RMSE {fmt(f.holdout.rmse, 2)}
+            </li>
+          )}
+        </ul>
+      ) : (
+        <p className="text-muted">ยังไม่มีผลความแม่นยำ — รอเทรนหลังมีคู่ข้อมูลพอ</p>
+      )}
+      <p className="text-muted">
+        แสดงบนหน้าเว็บเมื่อ R² ≥ {gate?.min_r2 ?? 0.5} และมีอย่างน้อย {gate?.min_pairs ?? 20} คู่
+      </p>
+    </div>
   );
 }
 
