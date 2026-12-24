@@ -72,18 +72,25 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
   // แหล่งภาพบนแถบวันที่: Sentinel-2 (ความขุ่น/คลอโรฟิลล์) หรือ Landsat 8/9 (อุณหภูมิ)
   const [source, setSource] = useState<Source>("s2");
   const ls = useLandsat(slug, source === "landsat");
+  // ตัวกรองชุดเดียว ใช้ร่วมกันทั้งแถบวันที่ ปุ่มข้ามภาพ การเล่น และคีย์บอร์ด
+  const [onlyBuoyData, setOnlyBuoyData] = useState(false);
+  const s2List = useMemo(
+    () => (onlyBuoyData ? s.scenes.filter((x) => x.buoy_has_data) : s.scenes),
+    [s.scenes, onlyBuoyData],
+  );
   const landsatList = useMemo(
-    () => (s.onlyClear ? ls.all.filter((x) => x.buoy_has_data) : ls.all),
-    [ls.all, s.onlyClear],
+    () => (s.onlyClear || onlyBuoyData ? ls.all.filter((x) => x.buoy_has_data) : ls.all),
+    [ls.all, s.onlyClear, onlyBuoyData],
   );
   const cur =
     source === "landsat"
       ? { all: ls.all, list: landsatList, selected: ls.selected, select: ls.select, loading: ls.loading, error: ls.error }
-      : { all: s.store?.scenes ?? [], list: s.scenes, selected: s.selected, select: s.select, loading: s.loading, error: s.loadError };
+      : { all: s.store?.scenes ?? [], list: s2List, selected: s.selected, select: s.select, loading: s.loading, error: s.loadError };
   const changeSource = (k: Source) => {
     if (k === source) return;
     setPlaying(false);
     setChartOpen(false);
+    setOnlyBuoyData(false);
     setSource(k);
     setKind(k === "landsat" ? "lst" : "ndti");
   };
@@ -320,6 +327,8 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
           onTogglePlay={togglePlay}
           onlyClear={s.onlyClear}
           onOnlyClear={s.setOnlyClear}
+          onlyBuoyData={onlyBuoyData}
+          onOnlyBuoyData={setOnlyBuoyData}
           chartOpen={chartOpen}
           onChartOpen={setChartOpen}
           loading={cur.loading}

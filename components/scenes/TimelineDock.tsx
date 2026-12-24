@@ -1,10 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import Icon from "@/components/ui/Icon";
 import SceneStrip from "./SceneStrip";
-import SceneCalendar from "./SceneCalendar";
 import { CHART_SERIES } from "@/components/charts/IndexChart";
 import { toDate } from "@/lib/format";
 import { MIN_CLEAR_FRAC, RAMPS } from "@/lib/indices";
@@ -18,8 +17,6 @@ const IndexChart = dynamic(() => import("@/components/charts/IndexChart"), {
 
 const SWATCH: Record<string, string> = { lake: "bg-lake", "buoy-deep": "bg-buoy-deep", muted: "bg-muted" };
 
-const YEAR_FMT = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", year: "numeric" });
-const MONTH_SHORT_FMT = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", month: "short" });
 const FULL_DATE_FMT = new Intl.DateTimeFormat("th-TH", {
   timeZone: "Asia/Bangkok",
   day: "numeric",
@@ -37,6 +34,9 @@ export interface TimelineDockProps {
   onTogglePlay: () => void;
   onlyClear: boolean;
   onOnlyClear: (v: boolean) => void;
+  /** เฉพาะภาพที่อ่านค่าที่จุดทุ่นได้ */
+  onlyBuoyData: boolean;
+  onOnlyBuoyData: (v: boolean) => void;
   chartOpen: boolean;
   onChartOpen: (v: boolean) => void;
   loading: boolean;
@@ -48,7 +48,7 @@ export interface TimelineDockProps {
   className?: string;
 }
 
-/** แท่นด้านล่าง: แถบกรองปี/เดือน + แถบวันที่ + เล่นไล่ภาพ + กราฟ */
+/** แท่นด้านล่าง: ตัวกรอง + แถบวันที่ + เล่นไล่ภาพ + กราฟ */
 export default function TimelineDock({
   allScenes,
   enabledIds,
@@ -59,6 +59,8 @@ export default function TimelineDock({
   onTogglePlay,
   onlyClear,
   onOnlyClear,
+  onlyBuoyData,
+  onOnlyBuoyData,
   chartOpen,
   onChartOpen,
   loading,
@@ -67,115 +69,23 @@ export default function TimelineDock({
   empty,
   className,
 }: TimelineDockProps) {
-  const [selectedYear, setSelectedYear] = useState<string>("all");
-  const [selectedMonth, setSelectedMonth] = useState<string>("all"); // รูปแบบ "YYYY-MM"
-  const [onlyBuoyData, setOnlyBuoyData] = useState<boolean>(false);
-
   const hasScenes = allScenes.length > 0;
   const landsat = source === "landsat";
 
-  // เปลี่ยนแหล่งภาพ = ล้างตัวกรองปี/เดือน (ช่วงปีของ Sentinel-2 กับ Landsat ไม่เท่ากัน)
-  useEffect(() => {
-    setSelectedYear("all");
-    setSelectedMonth("all");
-    setOnlyBuoyData(false);
-  }, [source]);
   const withData = allScenes.filter((s) => s.buoy_has_data).length;
 
-  // 1. สกัดรายการปีและเดือนที่มีภาพจริงทั้งหมด (เรียงจากใหม่ไปเก่า)
-  const { years, months } = useMemo(() => {
-    const yearMap = new Map<string, { key: string; label: string; count: number }>();
-    const monthMap = new Map<string, { key: string; yearKey: string; label: string; count: number }>();
-
-    for (const s of allScenes) {
-      const d = toDate(s.datetime);
-      const yKey = String(d.getFullYear());
-      const mKey = `${yKey}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-      const yItem = yearMap.get(yKey);
-      if (yItem) yItem.count++;
-      else yearMap.set(yKey, { key: yKey, label: YEAR_FMT.format(d), count: 1 });
-
-      const mItem = monthMap.get(mKey);
-      if (mItem) mItem.count++;
-      else {
-        monthMap.set(mKey, {
-          key: mKey,
-          yearKey: yKey,
-          label: `${MONTH_SHORT_FMT.format(d)} ${YEAR_FMT.format(d).slice(-2)}`,
-          count: 1,
-        });
-      }
-    }
-
-    return {
-      years: Array.from(yearMap.values()).sort((a, b) => Number(b.key) - Number(a.key)),
-      months: Array.from(monthMap.values()).sort((a, b) => b.key.localeCompare(a.key)),
-    };
-  }, [allScenes]);
-
-  // เดือนที่จะแสดงในแถบเลือก (กรองตามปีที่เลือกไว้)
-  const visibleMonths = useMemo(() => {
-    if (selectedYear === "all") return months;
-    return months.filter((m) => m.yearKey === selectedYear);
-  }, [months, selectedYear]);
-
-  // 2. กรองรายการภาพตาม ปี / เดือน / สถานะจุดทุ่น
-  const filteredScenes = useMemo(() => {
-    return allScenes.filter((s) => {
-      const d = toDate(s.datetime);
-      const yKey = String(d.getFullYear());
-      const mKey = `${yKey}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-      if (selectedYear !== "all" && yKey !== selectedYear) return false;
-      if (selectedMonth !== "all" && mKey !== selectedMonth) return false;
-      if (onlyBuoyData && !s.buoy_has_data) return false;
-      return true;
-    });
-  }, [allScenes, selectedYear, selectedMonth, onlyBuoyData]);
-
-  // 3. อัปเดต enabledIds ให้สอดคล้องกับตัวกรอง (เพื่อให้ปุ่มเล่น/ข้ามภาพทำงานตรงกับที่กรอง)
-  const effectiveEnabledIds = useMemo(() => {
-    const next = new Set<string>();
-    for (const s of filteredScenes) {
-      if (enabledIds.has(s.image_id)) {
-        next.add(s.image_id);
-      }
-    }
-    return next;
-  }, [filteredScenes, enabledIds]);
-
-  const handleSelectYear = (yKey: string) => {
-    setSelectedYear(yKey);
-    if (yKey !== "all" && !selectedMonth.startsWith(`${yKey}-`)) {
-      setSelectedMonth("all");
-    }
-    // เลือกภาพล่าสุดของปีนั้นให้อัตโนมัติหากภาพปัจจุบันไม่อยู่ในปีที่เลือก
-    const match = allScenes.find((s) => yKey === "all" || String(toDate(s.datetime).getFullYear()) === yKey);
-    if (match && (!selected || (yKey !== "all" && String(toDate(selected.datetime).getFullYear()) !== yKey))) {
-      onSelect(match);
-    }
-  };
-
-  const handleSelectMonth = (mKey: string) => {
-    setSelectedMonth(mKey);
-    const match = allScenes.find((s) => {
-      if (mKey === "all") return true;
-      const d = toDate(s.datetime);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` === mKey;
-    });
-    if (match) onSelect(match);
-  };
+  // แถบแสดงเฉพาะภาพที่มีค่าเมื่อเปิดตัวกรอง ส่วนภาพที่ไม่ผ่าน "ฟ้าโปร่ง" จางลงแต่ยังเห็น
+  const shown = useMemo(
+    () => (onlyBuoyData ? allScenes.filter((s) => s.buoy_has_data) : allScenes),
+    [allScenes, onlyBuoyData],
+  );
 
   const handleResetFilters = () => {
-    setSelectedYear("all");
-    setSelectedMonth("all");
-    setOnlyBuoyData(false);
+    onOnlyBuoyData(false);
     if (onlyClear) onOnlyClear(false);
   };
 
-  const hasActiveFilter =
-    selectedYear !== "all" || selectedMonth !== "all" || onlyBuoyData || onlyClear;
+  const hasActiveFilter = onlyBuoyData || onlyClear;
 
   return (
     <section
@@ -228,39 +138,31 @@ export default function TimelineDock({
                 ทุกภาพที่มีอยู่ถูกเมฆบังจุดวางทุ่น ภาพฟ้าโปร่งมักได้ช่วง ก.พ.–ก.ย.
               </p>
             ) : (
-              <IndexChart className="h-full" scenes={filteredScenes.length > 0 ? filteredScenes : allScenes} selected={selected} onPick={onSelect} />
+              <IndexChart className="h-full" scenes={shown.length > 0 ? shown : allScenes} selected={selected} onPick={onSelect} />
             )}
           </div>
         </div>
       )}
 
-      {/* แถวบน: แถบกรอง ปี / เดือน / ตัวกรองด่วน และแสดงวันที่ที่เลือกอยู่ */}
+      {/* แถวบน: วันที่ที่เลือกอยู่ และตัวกรองด่วน */}
       {hasScenes && (
         <div className="mb-3 flex flex-col gap-2 border-b border-slate-100 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* ป้ายบอกวันที่ที่กำลังดูอยู่ + จำนวนภาพที่กรองได้ */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold text-ink">เลือกช่วงเวลาภาพถ่าย</span>
+              <span className="font-semibold text-ink">ภาพดาวเทียมทั้งหมด</span>
               {selected && (
                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-medium text-blue-700 tabular-nums">
                   กำลังดู: {FULL_DATE_FMT.format(toDate(selected.datetime))}
                 </span>
               )}
               <span className="text-muted tabular-nums">
-                (แสดง {effectiveEnabledIds.size} จาก {allScenes.length} ภาพ)
+                (แสดง {enabledIds.size} จาก {allScenes.length} ภาพ)
               </span>
             </div>
 
-            {/* ตัวกรองด่วน: ปฏิทิน / ฟ้าโปร่ง / มีค่าจุดทุ่น / ล้างตัวกรอง */}
+            {/* ตัวกรองด่วน: ฟ้าโปร่ง / มีค่าจุดทุ่น / ล้างตัวกรอง */}
             <div className="flex flex-wrap items-center gap-2">
-              <SceneCalendar
-                scenes={filteredScenes}
-                enabledIds={effectiveEnabledIds}
-                selected={selected}
-                onSelect={onSelect}
-                size="sm"
-                placement="down"
-              />
               <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 text-xs text-body select-none hover:bg-slate-100">
                 <input
                   type="checkbox"
@@ -278,7 +180,7 @@ export default function TimelineDock({
               <button
                 type="button"
                 aria-pressed={onlyBuoyData}
-                onClick={() => setOnlyBuoyData((v) => !v)}
+                onClick={() => onOnlyBuoyData(!onlyBuoyData)}
                 className={cn(
                   "min-h-8 rounded-full border px-3 text-xs font-medium transition-colors",
                   onlyBuoyData
@@ -300,81 +202,6 @@ export default function TimelineDock({
               )}
             </div>
           </div>
-
-          {/* แถบกดเลือก ปี และ เดือน แบบเลื่อนแนวนอนได้บนมือถือ */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {/* ตัวเลือกปี (แสดงเมื่อมีมากกว่า 1 ปี) */}
-            {years.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSelectYear("all")}
-                  className={cn(
-                    "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                    selectedYear === "all"
-                      ? "bg-night text-white shadow-xs"
-                      : "bg-slate-100 text-body hover:bg-slate-200/80",
-                  )}
-                >
-                  ทุกปี
-                </button>
-                {years.map((y) => (
-                  <button
-                    key={y.key}
-                    type="button"
-                    onClick={() => handleSelectYear(y.key)}
-                    className={cn(
-                      "shrink-0 rounded-full px-3 py-1 text-xs font-medium tabular-nums transition-colors",
-                      selectedYear === y.key
-                        ? "bg-night text-white shadow-xs"
-                        : "bg-slate-100 text-body hover:bg-slate-200/80",
-                    )}
-                  >
-                    ปี {y.label}
-                  </button>
-                ))}
-                <span className="mx-1 h-4 w-[1px] shrink-0 bg-slate-200" aria-hidden="true" />
-              </>
-            )}
-
-            {/* ตัวเลือกเดือน */}
-            <button
-              type="button"
-              onClick={() => handleSelectMonth("all")}
-              className={cn(
-                "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                selectedMonth === "all"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "bg-slate-100 text-body hover:bg-slate-200/80",
-              )}
-            >
-              ทุกเดือน ({selectedYear === "all" ? allScenes.length : filteredScenes.length})
-            </button>
-
-            {visibleMonths.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => handleSelectMonth(m.key)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums transition-colors",
-                  selectedMonth === m.key
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "bg-slate-100 text-body hover:bg-slate-200/80",
-                )}
-              >
-                <span>{m.label}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 text-[10px]",
-                    selectedMonth === m.key ? "bg-white/20 text-white" : "bg-white text-muted",
-                  )}
-                >
-                  {m.count}
-                </span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -384,25 +211,25 @@ export default function TimelineDock({
           <button
             type="button"
             onClick={onTogglePlay}
-            disabled={filteredScenes.length === 0}
+            disabled={enabledIds.size === 0}
             aria-label={playing ? "หยุดเล่นไล่ภาพ" : "เล่นไล่ภาพตามวันที่"}
             title={playing ? "หยุด" : "เล่นไล่ภาพตามวันที่"}
             className="grid size-11 place-items-center rounded-full bg-blue-600 text-white shadow-xs transition-[background-color,transform] hover:bg-blue-700 active:scale-95 disabled:opacity-40"
           >
             <Icon name={playing ? "pause" : "play"} size={14} className={playing ? "" : "translate-x-px"} />
           </button>
-          <StepButton label="ภาพก่อนหน้า" icon="prev" onClick={() => onStep(-1)} disabled={filteredScenes.length === 0} />
-          <StepButton label="ภาพถัดไป" icon="next" onClick={() => onStep(1)} disabled={filteredScenes.length === 0} />
+          <StepButton label="ภาพก่อนหน้า" icon="prev" onClick={() => onStep(-1)} disabled={enabledIds.size === 0} />
+          <StepButton label="ภาพถัดไป" icon="next" onClick={() => onStep(1)} disabled={enabledIds.size === 0} />
         </div>
 
         <div className="order-last w-full min-w-0 lg:order-none lg:flex-1">
           {loading ? (
             <div className="h-[96px] animate-pulse rounded-xl bg-haze" />
           ) : hasScenes ? (
-            filteredScenes.length > 0 ? (
+            shown.length > 0 ? (
               <SceneStrip
-                scenes={filteredScenes}
-                enabledIds={effectiveEnabledIds}
+                scenes={shown}
+                enabledIds={enabledIds}
                 selectedId={selected?.image_id ?? null}
                 onSelect={onSelect}
                 ramp={landsat ? RAMPS.lst : RAMPS.ndti}
