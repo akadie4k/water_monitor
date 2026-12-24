@@ -45,21 +45,23 @@ export default function RefreshButton({ refreshing, updatedAt, onRefresh, onView
         ? { title: "ยังไม่มีภาพใหม่", sub: "ตรวจเมื่อสักครู่" }
         : outcome.kind === "error"
           ? { title: "เช็กไม่สำเร็จ", sub: "ดูสาเหตุบนแผนที่" }
-          : { title: updatedAt ? "ภาพเป็นชุดล่าสุดที่มี" : "ยังไม่มีข้อมูล", sub: checked };
+          : { title: null, sub: checked };
 
   const found = !refreshing && outcome.kind === "found" ? outcome : null;
 
   return (
     <div className={cn("flex items-center justify-between gap-3.5", className)}>
       <div role="status" className="min-w-0 text-[13px] leading-snug sm:text-right">
-        <p
-          className={cn(
-            "font-semibold",
-            !refreshing && outcome.kind === "error" ? "text-bad" : found ? "text-lake-hover" : "text-ink",
-          )}
-        >
-          {text.title}
-        </p>
+        {text.title && (
+          <p
+            className={cn(
+              "font-semibold",
+              !refreshing && outcome.kind === "error" ? "text-bad" : found ? "text-lake-hover" : "text-ink",
+            )}
+          >
+            {text.title}
+          </p>
+        )}
         <p className="text-muted tabular-nums">{text.sub}</p>
       </div>
 
