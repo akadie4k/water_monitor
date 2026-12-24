@@ -18,7 +18,6 @@ import { useOverlay } from "@/hooks/useOverlay";
 import { useSceneKeyboard } from "@/hooks/useSceneKeyboard";
 import { useScenes } from "@/hooks/useScenes";
 import { useLandsat } from "@/hooks/useLandsat";
-import { fmtDateTime } from "@/lib/format";
 import { RAMPS } from "@/lib/indices";
 import { stepScene } from "@/lib/scenes";
 import { SITES, type SiteSlug } from "@/lib/sites";
@@ -186,24 +185,6 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
 
   const ramp = kind === "truecolor" ? null : RAMPS[kind];
 
-  const footer = (
-    <div className="relative z-10 flex w-full flex-nowrap items-center justify-between gap-2">
-      <div className="w-fit shrink-0 [&_button]:w-auto [&_button]:px-3 [&_button]:py-1.5 [&_button]:text-xs">
-        <RefreshButton
-          refreshing={s.refreshing}
-          onRefresh={async () => {
-            const r = await s.refresh();
-            ls.reload(); // backend ดึง Landsat ในรอบเดียวกัน
-            return r;
-          }}
-        />
-      </div>
-      <p className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px] text-[#a9b6cf] tabular-nums">
-        {s.store?.updated_at ? <>ดึงล่าสุด {fmtDateTime(s.store.updated_at)} น.</> : "ยังไม่เคยดึงข้อมูล"}
-      </p>
-    </div>
-  );
-
   return (
     <main className="mx-auto flex w-full max-w-[1680px] flex-col gap-3 p-3 sm:gap-4 sm:p-5">
       <TopBar site={slug} onPlaceClick={() => mapCtl.current?.resetView()} />
@@ -221,7 +202,24 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
         onlyBuoyData={onlyBuoyData}
         onOnlyBuoyData={setOnlyBuoyData}
         loading={cur.loading}
-      />
+      >
+        <RefreshButton
+          className="w-full sm:ml-auto sm:w-auto"
+          refreshing={s.refreshing}
+          updatedAt={s.store?.updated_at}
+          onRefresh={async () => {
+            const r = await s.refresh();
+            ls.reload(); // backend ดึง Landsat ในรอบเดียวกัน
+            return r;
+          }}
+          onView={(scene) => {
+            // ภาพใหม่มาจาก Sentinel-2 เสมอ
+            changeSource("s2");
+            setPlaying(false);
+            s.select(scene);
+          }}
+        />
+      </DateBar>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px]">
         {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม */}
         <div className="relative z-20 order-2 flex flex-col gap-3 sm:gap-4 xl:order-none xl:col-start-1 xl:row-start-1 xl:min-h-[430px]">
@@ -229,7 +227,6 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             scene={cur.selected}
             kind={kind}
             loading={cur.loading}
-            footer={footer}
             className="h-full"
           />
         </div>
@@ -348,8 +345,8 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
                 </>
               ) : (
                 source === "landsat"
-                  ? "ยังไม่มีภาพ Landsat กดดึงภาพใหม่ หรือรัน python -m scripts.backfill"
-                  : "ยังไม่มีภาพ กดดึงภาพใหม่ในการ์ดวันที่"
+                  ? "ยังไม่มีภาพ Landsat กดเช็กภาพใหม่ หรือรัน python -m scripts.backfill"
+                  : "ยังไม่มีภาพ กดเช็กภาพใหม่ในแถบเลือกวันที่"
               )}
             </p>
           }

@@ -13,8 +13,8 @@ export interface Status {
   message: string;
 }
 
-/** ผลการดึงข้อมูลรอบใหม่ — `added` = จำนวนภาพที่ยังไม่เคยมีในรายการ */
-export type RefreshResult = { ok: true; added: number } | { ok: false; error: string };
+/** ผลการดึงข้อมูลรอบใหม่ — `added` = จำนวนภาพที่ยังไม่เคยมีในรายการ, `newest` = ภาพใหม่ที่ถ่ายล่าสุด */
+export type RefreshResult = { ok: true; added: number; newest: Scene | null } | { ok: false; error: string };
 
 export interface UseScenes {
   store: SceneStore | null;
@@ -87,12 +87,14 @@ export function useScenes(site: SiteSlug): UseScenes {
       setStore(s);
       setLoadError(null);
       setSelectedId((cur) => (cur && s.scenes.some((x) => x.image_id === cur) ? cur : pickDefault(s)?.image_id ?? null));
-      // ผลสำเร็จแจ้งด้วย toast ที่ปุ่ม ไม่ต้องค้างแถบสถานะไว้
+      // ผลสำเร็จแจ้งข้างปุ่มเช็กภาพใหม่ ไม่ต้องค้างแถบสถานะไว้
       setStatus(null);
-      return { ok: true, added: s.scenes.filter((x) => !before.has(x.image_id)).length };
+      const fresh = s.scenes.filter((x) => !before.has(x.image_id));
+      const newest = fresh.reduce<Scene | null>((a, x) => (!a || x.time_ms > a.time_ms ? x : a), null);
+      return { ok: true, added: fresh.length, newest };
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
-      // ข้อความเต็มจาก backend ค้างไว้ให้อ่านได้ (toast หายใน 3 วินาที)
+      // ข้อความเต็มจาก backend ค้างไว้ให้อ่านบนแผนที่
       setStatus({ tone: "error", message: error });
       return { ok: false, error };
     } finally {

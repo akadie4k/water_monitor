@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import Icon from "@/components/ui/Icon";
 import type { IconName } from "@/lib/icons";
 import { toDate } from "@/lib/format";
@@ -26,13 +25,11 @@ export interface SceneCardProps {
   scene: Scene | null;
   kind: OverlayKind;
   loading: boolean;
-  /** ปุ่มดึงภาพใหม่ + เวลาที่ดึงล่าสุด */
-  footer?: ReactNode;
   className?: string;
 }
 
 /** การ์ดพื้นหลังสีขาว: วันที่ของภาพที่เลือก ฟ้าโปร่งแค่ไหน และค่าที่จุดทุ่น */
-export default function SceneCard({ scene, kind, loading, footer, className }: SceneCardProps) {
+export default function SceneCard({ scene, kind, loading, className }: SceneCardProps) {
   const pct = scene ? clearPct(scene.clear_frac) : 0;
   const landsat = scene?.source === "landsat";
   const sky = SKY[clearTone(pct)];
@@ -54,7 +51,7 @@ export default function SceneCard({ scene, kind, loading, footer, className }: S
       ) : !scene ? (
         <div>
           <p className="text-lg font-semibold text-ink">ยังไม่มีภาพ</p>
-          <p className="mt-1 text-sm text-muted">กดดึงภาพใหม่ ระบบจะเรียกภาพ Sentinel-2 ย้อนหลังของสระนี้มาให้</p>
+          <p className="mt-1 text-sm text-muted">กดเช็กภาพใหม่ในแถบเลือกวันที่ ระบบจะเรียกภาพ Sentinel-2 ย้อนหลังของสระนี้มาให้</p>
         </div>
       ) : (
         <div>
@@ -115,18 +112,12 @@ export default function SceneCard({ scene, kind, loading, footer, className }: S
             </dl>
           ) : (
             <p className="mt-3.5 rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-sm text-body">
-              {landsat && scene.qc_note ? scene.qc_note : "เมฆบังตรงจุดวางทุ่นในภาพนี้ เลยยังอ่านค่าไม่ได้"} ลองเลือกวันที่ฟ้าโปร่งกว่านี้จากแถบด้านล่าง
+              {landsat && scene.qc_note ? scene.qc_note : "เมฆบังตรงจุดวางทุ่นในภาพนี้ เลยยังอ่านค่าไม่ได้"} ลองเลือกวันที่ฟ้าโปร่งกว่านี้จากปฏิทินด้านบน
             </p>
           )}
           <p className="mt-2 text-xs text-muted">
             ค่าเฉลี่ยในรัศมี {landsat ? "45" : "15"} ม. รอบจุดวางทุ่น ตัวเลขที่มี ≈ เป็นค่าประมาณ
           </p>
-        </div>
-      )}
-
-      {footer && (
-        <div className="relative z-20 mt-3 border-t border-slate-200/80 pt-3">
-          {footer}
         </div>
       )}
     </section>

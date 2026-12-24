@@ -1,109 +1,94 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Icon from "@/components/ui/Icon";
-import { useToast } from "@/components/ui/Toast";
 import type { RefreshResult } from "@/hooks/useScenes";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import type { Scene } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
-const IDLE = "ดึงภาพใหม่";
-const BUSY = [
-  "กำลังคุยกับดาวเทียม…",
-  "รอเมฆหลบสักครู่…",
-  "เกือบเสร็จแล้ว",
-] as const;
-const LABELS = [IDLE, ...BUSY];
+type Outcome =
+  | { kind: "idle" }
+  | { kind: "found"; added: number; newest: Scene }
+  | { kind: "none" }
+  | { kind: "error" };
 
 export interface RefreshButtonProps {
   refreshing: boolean;
+  /** เวลาที่ระบบตรวจล่าสุด */
+  updatedAt?: string;
   onRefresh: () => Promise<RefreshResult>;
+  /** ไปดูภาพใหม่ที่เพิ่งได้มา */
+  onView: (scene: Scene) => void;
   className?: string;
 }
 
-/** สั่งดึงภาพจาก Earth Engine: ระหว่างรอ ข้อความเปลี่ยนทุก 2 วินาที, ผิดพลาดปุ่มส่าย */
-export default function RefreshButton({
-  refreshing,
-  onRefresh,
-  className,
-}: RefreshButtonProps) {
-  const { toast } = useToast();
-  const [msg, setMsg] = useState(0);
-  const [shake, setShake] = useState(false);
-
-  useEffect(() => {
-    if (!refreshing) return;
-    setMsg(0);
-    const t = window.setInterval(
-      () => setMsg((m) => Math.min(m + 1, BUSY.length - 1)),
-      2000
-    );
-    return () => window.clearInterval(t);
-  }, [refreshing]);
+/** สถานะข้อมูล + ปุ่มเช็กภาพใหม่: บอกผลตรงนี้ และไม่เปลี่ยนภาพที่ดูอยู่จนกว่าจะกด "ดูภาพใหม่" */
+export default function RefreshButton({ refreshing, updatedAt, onRefresh, onView, className }: RefreshButtonProps) {
+  const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
 
   const run = async () => {
     if (refreshing) return;
-    setShake(false);
+    setOutcome({ kind: "idle" });
     const r = await onRefresh();
-    if (r.ok) {
-      toast(
-        r.added > 0
-          ? `ได้ภาพใหม่ ${r.added} ภาพ`
-          : "ยังไม่มีภาพใหม่ ดาวเทียมจะผ่านอีกในราว 5 วัน",
-        {
-          tone: r.added > 0 ? "success" : "info",
-          icon: r.added > 0 ? undefined : "satellite",
-        }
-      );
-    } else {
-      setShake(true);
-      toast("ดึงภาพไม่สำเร็จ ดูรายละเอียดด้านบนแผนที่แล้วลองอีกครั้ง", {
-        tone: "error",
-      });
-    }
+    if (!r.ok) setOutcome({ kind: "error" });
+    else if (r.newest) setOutcome({ kind: "found", added: r.added, newest: r.newest });
+    else setOutcome({ kind: "none" });
   };
 
-  const current = refreshing ? BUSY[msg] : IDLE;
+  const checked = updatedAt ? `ตรวจล่าสุด ${fmtDateTime(updatedAt)} น.` : "ยังไม่เคยตรวจ";
+  const text = refreshing
+    ? { title: "กำลังเช็กกับดาวเทียม", sub: "ดูภาพเดิมต่อได้เลย" }
+    : outcome.kind === "found"
+      ? { title: `มีภาพใหม่ ${outcome.added} ภาพ`, sub: `ล่าสุดถ่ายเมื่อ ${fmtDate(outcome.newest.datetime)}` }
+      : outcome.kind === "none"
+        ? { title: "ยังไม่มีภาพใหม่", sub: "ตรวจเมื่อสักครู่" }
+        : outcome.kind === "error"
+          ? { title: "เช็กไม่สำเร็จ", sub: "ดูสาเหตุบนแผนที่" }
+          : { title: updatedAt ? "ภาพเป็นชุดล่าสุดที่มี" : "ยังไม่มีข้อมูล", sub: checked };
+
+  const found = !refreshing && outcome.kind === "found" ? outcome : null;
 
   return (
-    <button
-      type="button"
-      onClick={run}
-      aria-disabled={refreshing || undefined}
-      aria-busy={refreshing || undefined}
-      onAnimationEnd={(e) => e.animationName === "shake" && setShake(false)}
-      className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold whitespace-nowrap transition-[background-color,transform] duration-150",
-        refreshing
-          ? "cursor-progress bg-slate-200 text-slate-500"
-          : "bg-night-2 text-white shadow-sm hover:bg-night active:scale-[0.97]",
-        shake && "shake",
-        className,
+    <div className={cn("flex items-center justify-between gap-3.5", className)}>
+      <div role="status" className="min-w-0 text-[13px] leading-snug sm:text-right">
+        <p
+          className={cn(
+            "font-semibold",
+            !refreshing && outcome.kind === "error" ? "text-bad" : found ? "text-lake-hover" : "text-ink",
+          )}
+        >
+          {text.title}
+        </p>
+        <p className="text-muted tabular-nums">{text.sub}</p>
+      </div>
+
+      {found ? (
+        <button
+          type="button"
+          onClick={() => {
+            onView(found.newest);
+            setOutcome({ kind: "idle" });
+          }}
+          className="h-[50px] shrink-0 rounded-[14px] bg-lake px-5 text-[15px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-lake-hover"
+        >
+          ดูภาพใหม่
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={run}
+          aria-disabled={refreshing || undefined}
+          aria-busy={refreshing || undefined}
+          className={cn(
+            "flex h-[50px] shrink-0 items-center gap-2.5 rounded-[14px] border border-line bg-white px-4 text-[15px] font-semibold whitespace-nowrap transition-colors",
+            refreshing ? "cursor-progress text-muted" : "text-ink hover:bg-haze",
+          )}
+        >
+          <Icon name="refresh" spin={refreshing} size={15} className="text-lake" />
+          {refreshing ? "กำลังเช็ก" : outcome.kind === "error" ? "ลองอีกครั้ง" : "เช็กภาพใหม่"}
+        </button>
       )}
-    >
-      <Icon
-        name={refreshing ? "refresh" : "satelliteDish"}
-        spin={refreshing}
-        size={15}
-      />
-      {/* ข้อความทุกแบบซ้อนในช่องเดียว ปุ่มจึงกว้างเท่าเดิมเสมอ */}
-      <span aria-hidden="true" className="grid">
-        {LABELS.map((l) => (
-          <span
-            key={l}
-            className={cn(
-              "col-start-1 row-start-1 text-left",
-              l === current ? "" : "invisible"
-            )}
-          >
-            {l}
-          </span>
-        ))}
-      </span>
-      <span className="sr-only">
-        {refreshing
-          ? "กำลังดึงภาพจาก Earth Engine"
-          : "ดึงภาพใหม่จาก Earth Engine"}
-      </span>
-    </button>
+    </div>
   );
 }
