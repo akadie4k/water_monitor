@@ -5,15 +5,19 @@ import { RAMPS } from "@/lib/indices";
 import type { OverlayKind, Source } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
+const SOURCES: ReadonlyArray<{ key: Source; name: string }> = [
+  { key: "s2", name: "Sentinel-2" },
+  { key: "landsat", name: "Landsat 8/9" },
+];
 const LANDSAT_OPTIONS: ReadonlyArray<{ kind: OverlayKind; label: string; estimate?: boolean }> = [
   { kind: "lst", label: "อุณหภูมิผิวน้ำ (°C)", estimate: true },
   { kind: "truecolor", label: "ภาพสีจริง" },
 ];
 const S2_OPTIONS: ReadonlyArray<{ kind: OverlayKind; label: string; estimate?: boolean }> = [
   { kind: "ndti", label: "NDTI ดัชนีความขุ่น" },
-  { kind: "turb", label: "ความขุ่นโดยประมาณ (FNU)", estimate: true },
+  { kind: "turb", label: "ความขุ่น (FNU)", estimate: true },
   { kind: "ndci", label: "NDCI ดัชนีคลอโรฟิลล์" },
-  { kind: "chla", label: "คลอโรฟิลล์-a โดยประมาณ (µg/L)", estimate: true },
+  { kind: "chla", label: "คลอโรฟิลล์-a (µg/L)", estimate: true },
   { kind: "truecolor", label: "ภาพสีจริง" },
 ];
 const TRUE_SWATCH = "linear-gradient(90deg,#3f5566,#6f6a52,#a89a7a)";
@@ -29,7 +33,8 @@ export interface LayerPanelProps {
   loading?: boolean;
   error?: string | null;
   /** แหล่งภาพ: กำหนดชั้นข้อมูลที่เลือกได้ */
-  source?: Source;
+  source: Source;
+  onSource: (s: Source) => void;
   className?: string;
 }
 
@@ -43,7 +48,8 @@ export default function LayerPanel({
   onBasemap,
   loading,
   error,
-  source = "s2",
+  source,
+  onSource,
   className,
 }: LayerPanelProps) {
   const id = useId();
@@ -62,20 +68,39 @@ export default function LayerPanel({
           ชั้นข้อมูลบนแผนที่
         </h2>
 
+        {/* แหล่งภาพ: ชั้นข้อมูลด้านล่างเปลี่ยนตามดาวเทียมที่เลือก */}
+        <div role="radiogroup" aria-label="แหล่งภาพ" className="mt-2.5 grid grid-cols-2 gap-1 rounded-control bg-haze p-1">
+          {SOURCES.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              role="radio"
+              aria-checked={source === x.key}
+              onClick={() => onSource(x.key)}
+              className={cn(
+                "min-h-9 rounded-[9px] text-[13px] font-semibold transition-colors",
+                source === x.key ? "bg-white text-ink shadow-[0_1px_3px_rgb(12_26_51/0.2)]" : "text-body hover:bg-white/60",
+              )}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+
         {/* ตัวเลือกชั้นข้อมูล: แยกหลอดสีด้านบน และชื่อด้านล่าง (2 คอลัมน์) */}
         <div role="radiogroup" aria-labelledby={`${id}-t`} className="mt-2.5 grid grid-cols-2 gap-1.5">
           {OPTIONS.map((o, idx) => {
             const r = o.kind === "truecolor" ? null : RAMPS[o.kind];
             const on = kind === o.kind;
-            // ถ้ารายการสุดท้ายเป็นเลขคี่ (เช่น 5 รายการ) ให้ขยายเต็ม 2 คอลัมน์เพื่อความสมดุล
+            // ถ้ารายการสุดท้ายเป็นเลขคี่ (เช่น 5 รายการ) ให้ขยายเต็ม 2 คอลัมน์ และวางชื่อกับหลอดสีบรรทัดเดียวกัน
             const isLastOdd = idx === OPTIONS.length - 1 && OPTIONS.length % 2 !== 0;
 
             return (
               <label
                 key={o.kind}
                 className={cn(
-                  "flex cursor-pointer flex-col justify-between rounded-control border p-2 transition-all",
-                  isLastOdd && "col-span-2",
+                  "flex cursor-pointer rounded-control border p-2 transition-all",
+                  isLastOdd ? "col-span-2 items-center gap-3" : "flex-col justify-between",
                   on
                     ? "border-lake bg-lake-soft/80 text-ink shadow-xs ring-1 ring-lake/30"
                     : "border-slate-200/80 bg-white text-body hover:border-slate-300 hover:bg-haze/70",
@@ -89,7 +114,7 @@ export default function LayerPanel({
                   className="sr-only"
                 />
 
-                {/* แถวบน: หลอดสีแนวนอน + จุดสถานะ/ป้ายประมาณ */}
+                {/* แถวบน: หลอดสีแนวนอน + ป้ายประมาณ + จุดสถานะ */}
                 <div className="flex w-full items-center gap-2">
                   <span
                     aria-hidden="true"
@@ -98,6 +123,11 @@ export default function LayerPanel({
                       background: r ? `linear-gradient(90deg, ${r.palette.join(",")})` : TRUE_SWATCH,
                     }}
                   />
+                  {o.estimate && (
+                    <span className="shrink-0 rounded-full bg-buoy-soft px-1.5 text-[10px] leading-4 font-medium text-buoy-deep">
+                      ประมาณ
+                    </span>
+                  )}
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -109,16 +139,11 @@ export default function LayerPanel({
                   </span>
                 </div>
 
-                {/* แถวล่าง: ชื่อชั้นข้อมูล + ป้ายกำกับ */}
-                <div className="mt-1.5 flex items-start justify-between gap-1">
+                {/* แถวล่าง: ชื่อชั้นข้อมูล */}
+                <div className={isLastOdd ? "order-first shrink-0" : "mt-1.5"}>
                   <span className={cn("text-xs leading-snug", on ? "font-semibold text-ink" : "font-medium")}>
                     {o.label}
                   </span>
-                  {o.estimate && (
-                    <span className="shrink-0 rounded-full bg-buoy-soft px-1.5 text-[10px] leading-4 font-medium text-buoy-deep">
-                      ประมาณ
-                    </span>
-                  )}
                 </div>
               </label>
             );
@@ -136,22 +161,20 @@ export default function LayerPanel({
               <Icon name="error" size={12} className="mt-0.5" /> สร้างภาพซ้อนไม่สำเร็จ: {error}
             </p>
           ) : ramp ? (
-            <>
+            <div className="flex items-center gap-2.5 whitespace-nowrap text-muted tabular-nums">
+              <span>
+                {ramp.min} {ramp.lowLabel}
+              </span>
               <span
                 aria-hidden="true"
-                className="block h-2 rounded-full"
+                className="h-2 min-w-8 flex-1 rounded-full"
                 style={{ background: `linear-gradient(90deg, ${ramp.palette.join(",")})` }}
               />
-              <span className="mt-1.5 flex justify-between text-muted tabular-nums">
-                <span>
-                  {ramp.min} {ramp.lowLabel}
-                </span>
-                <span>
-                  {ramp.highLabel} {ramp.max}
-                  {ramp.unit && ` ${ramp.unit}`}
-                </span>
+              <span>
+                {ramp.highLabel} {ramp.max}
+                {ramp.unit && ` ${ramp.unit}`}
               </span>
-            </>
+            </div>
           ) : (
             <p className="text-muted">
               สีจริงจากแบนด์{source === "landsat" ? " SR_B4, SR_B3, SR_B2 ของ Landsat" : " B4, B3, B2"} ใช้ดูเมฆ ตะกอน และสีน้ำด้วยตา
@@ -162,9 +185,8 @@ export default function LayerPanel({
 
       {/* กลุ่มควบคุมด้านล่าง */}
       <div className="mt-3 border-t border-slate-100 pt-2.5">
-        <label className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1.5 px-1 text-[13px] text-muted">
-          <span>ความทึบภาพซ้อน</span>
-          <output className="font-medium text-ink tabular-nums">{Math.round(opacity * 100)}%</output>
+        <label className="flex items-center gap-3 px-1 text-[13px] text-muted">
+          <span className="shrink-0">ความทึบภาพซ้อน</span>
           <input
             type="range"
             min={0}
@@ -172,8 +194,9 @@ export default function LayerPanel({
             step={0.05}
             value={opacity}
             onChange={(e) => onOpacity(Number(e.target.value))}
-            className="col-span-2 w-full"
+            className="min-w-0 flex-1"
           />
+          <output className="w-9 shrink-0 text-right font-medium text-ink tabular-nums">{Math.round(opacity * 100)}%</output>
         </label>
 
         <div

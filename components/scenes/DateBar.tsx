@@ -6,16 +6,10 @@ import Icon from "@/components/ui/Icon";
 import SceneCalendar from "./SceneCalendar";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { toDate } from "@/lib/format";
-import { clearPct } from "@/lib/indices";
-import type { Scene, Source } from "@/lib/types";
+import type { Scene } from "@/lib/types";
 import { cn } from "@/lib/cn";
 
 const LONG_DATE = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "long", year: "numeric" });
-
-const SOURCES: ReadonlyArray<{ key: Source; name: string; measures: string }> = [
-  { key: "s2", name: "Sentinel-2", measures: "ความขุ่น" },
-  { key: "landsat", name: "Landsat 8/9", measures: "อุณหภูมิ" },
-];
 
 export interface DateBarProps {
   /** ทุกภาพของแหล่งที่เลือก (เรียงใหม่→เก่า) */
@@ -28,10 +22,6 @@ export interface DateBarProps {
   onlyBuoyData: boolean;
   onOnlyBuoyData: (v: boolean) => void;
   loading: boolean;
-  source: Source;
-  onSource: (s: Source) => void;
-  /** จำนวนภาพทั้งหมดของแต่ละแหล่ง (ไม่รู้ = ไม่แสดง) */
-  counts: Partial<Record<Source, number>>;
   /** ข้อความใต้แถบเมื่อไม่มีภาพหรือต่อ backend ไม่ได้ */
   notice?: ReactNode;
   /** ช่องขวา: สถานะและปุ่มเช็กภาพใหม่ */
@@ -42,7 +32,7 @@ export interface DateBarProps {
 /** แถบเลือกวันที่: ลูกศรข้ามภาพ + ปุ่มวันที่ที่เปิดปฏิทิน (จอใหญ่ = ป๊อปโอเวอร์, จอเล็ก = แผ่นเลื่อนจากล่าง) */
 export default function DateBar({
   scenes, selected, onSelect, onStep, canPrev, canNext, onlyBuoyData, onOnlyBuoyData, loading,
-  source, onSource, counts, notice, children, className,
+  notice, children, className,
 }: DateBarProps) {
   const [open, setOpen] = useState(false);
   const wide = useMediaQuery("(min-width: 1024px)");
@@ -78,6 +68,9 @@ export default function DateBar({
       document.body.style.overflow = prev;
     };
   }, [open, wide]);
+
+  // ลำดับนับจากภาพเก่าสุด = 1 (รายการเรียงใหม่→เก่า) ปุ่มภาพถัดไปจึงทำให้เลขเพิ่ม
+  const position = scenes.length - scenes.findIndex((x) => x.image_id === selected?.image_id);
 
   const close = () => {
     setOpen(false);
@@ -132,7 +125,7 @@ export default function DateBar({
             </span>
             {selected && !loading && (
               <span className="block truncate text-xs leading-tight text-muted tabular-nums">
-                ฟ้าโปร่ง {clearPct(selected.clear_frac)}%, {selected.buoy_has_data ? "อ่านค่าทุ่นได้" : "อ่านค่าทุ่นไม่ได้"}
+                ภาพที่ {position.toLocaleString("th-TH")} จาก {scenes.length.toLocaleString("th-TH")}
               </span>
             )}
           </span>
@@ -141,38 +134,6 @@ export default function DateBar({
         <button type="button" aria-label="ภาพถัดไป" title="ภาพถัดไป" disabled={!canNext} onClick={() => onStep(1)} className={cn(arrow, "rounded-r-[13px]")}>
           <Icon name="next" size={14} />
         </button>
-      </div>
-
-      {/* แหล่งภาพ + จำนวนภาพทั้งหมด */}
-      <div role="radiogroup" aria-label="แหล่งภาพ" className="grid w-full grid-cols-2 gap-1 rounded-[14px] bg-haze p-1 sm:w-auto">
-        {SOURCES.map((x) => {
-          const on = source === x.key;
-          const n = counts[x.key];
-          return (
-            <button
-              key={x.key}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onSource(x.key)}
-              className={cn(
-                "flex min-h-[44px] flex-col justify-center rounded-[11px] px-4 text-left transition-colors",
-                on ? "bg-white text-ink shadow-[0_1px_3px_rgb(12_26_51/0.2)]" : "text-body hover:bg-white/60",
-              )}
-            >
-              <span className="text-sm leading-tight font-semibold whitespace-nowrap">{x.name}</span>
-              <span className="text-xs leading-tight whitespace-nowrap text-muted tabular-nums">
-                {x.measures}
-                {n != null && (
-                  <>
-                    {" · "}
-                    <span className={cn("font-semibold", on && "text-lake")}>{n.toLocaleString("th-TH")} ภาพ</span>
-                  </>
-                )}
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       {children}

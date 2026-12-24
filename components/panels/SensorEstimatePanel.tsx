@@ -277,7 +277,7 @@ function TurbidityHow({ scene, est }: { scene: Scene | null; est?: SensorEstimat
         ) : (
           <p className="text-muted">{est?.note ?? "ไม่มีภาพ Sentinel-2 ใกล้วันที่นี้"}</p>
         )}
-        <p className="text-muted">ดูวิธีคำนวณทีละขั้นได้โดยสลับแถบด้านบนเป็น Sentinel-2</p>
+        <p className="text-muted">ดูวิธีคำนวณทีละขั้นได้โดยสลับแหล่งภาพในแผงชั้นข้อมูลเป็น Sentinel-2</p>
       </div>
     );
   }

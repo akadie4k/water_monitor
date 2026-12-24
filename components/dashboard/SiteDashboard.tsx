@@ -161,12 +161,6 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
         onlyBuoyData={onlyBuoyData}
         onOnlyBuoyData={setOnlyBuoyData}
         loading={cur.loading}
-        source={source}
-        onSource={changeSource}
-        counts={{
-          s2: s.store?.scenes.length,
-          landsat: ls.all.length || s.store?.landsat_summary?.total,
-        }}
         notice={
           cur.loading || allScenes.length > 0 ? null : cur.error ? (
             <>
@@ -280,6 +274,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
             loading={ov.loading}
             error={ov.error}
             source={source}
+            onSource={changeSource}
             className="h-full"
           />
         </div>
