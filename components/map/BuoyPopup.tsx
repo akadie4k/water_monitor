@@ -21,7 +21,7 @@ export default function BuoyPopup({ buoyId, scene }: { buoyId: string; scene: Sc
       <p className="text-[15px] leading-snug font-semibold text-ink">ทุ่น {buoyId}</p>
       <p className="text-[13px] text-muted">ยังไม่ได้ลงน้ำจริง ตอนนี้อ่านค่าจากดาวเทียมแทน</p>
       {!scene ? (
-        <p className="mt-2 text-[13px] text-muted">เลือกวันที่จากแถบด้านล่างเพื่อดูค่าตรงจุดนี้</p>
+        <p className="mt-2 text-[13px] text-muted">เลือกวันที่จากแถบด้านบนเพื่อดูค่าตรงจุดนี้</p>
       ) : !scene.buoy_has_data ? (
         <p className="mt-2 text-[13px] text-body">ภาพวันที่ {fmtDate(scene.datetime)} มีเมฆบังจุดนี้ เลยยังไม่มีค่า</p>
       ) : (

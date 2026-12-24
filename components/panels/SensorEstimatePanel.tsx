@@ -62,7 +62,7 @@ export default function SensorEstimatePanel({ scene, calibration, landsat, loadi
                 ภาพ{scene.source === "landsat" ? ` ${scene.tile}` : " Sentinel-2"} วันที่ {fmtDate(scene.datetime)} ที่จุดวางทุ่น
               </>
             ) : (
-              "เลือกวันที่จากแถบด้านล่าง"
+              "เลือกวันที่จากแถบด้านบน"
             )}
           </p>
         </div>
@@ -277,7 +277,7 @@ function TurbidityHow({ scene, est }: { scene: Scene | null; est?: SensorEstimat
         ) : (
           <p className="text-muted">{est?.note ?? "ไม่มีภาพ Sentinel-2 ใกล้วันที่นี้"}</p>
         )}
-        <p className="text-muted">ดูวิธีคำนวณทีละขั้นได้โดยสลับแถบด้านล่างเป็น Sentinel-2</p>
+        <p className="text-muted">ดูวิธีคำนวณทีละขั้นได้โดยสลับแถบด้านบนเป็น Sentinel-2</p>
       </div>
     );
   }
