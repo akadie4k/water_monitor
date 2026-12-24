@@ -80,7 +80,7 @@ export default function SceneStrip({ scenes, enabledIds, selectedId, onSelect, r
                     "strip-bar block rounded-full",
                     on ? "w-4 ring-2 ring-night ring-offset-2 ring-offset-white" : "w-2.5",
                     !has && "strip-nodata",
-                    !enabled && "opacity-30",
+                    !enabled && !on && "opacity-30",
                   )}
                   style={{
                     height: `${14 + (pct / 100) * 46}px`,

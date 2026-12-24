@@ -8,6 +8,7 @@ import type { Basemap, LakeMapHandle, Padding } from "@/components/map/LakeMap";
 import LayerPanel from "@/components/panels/LayerPanel";
 import SceneCard from "@/components/panels/SceneCard";
 import SensorEstimatePanel from "@/components/panels/SensorEstimatePanel";
+import DateBar from "@/components/scenes/DateBar";
 import RefreshButton from "@/components/scenes/RefreshButton";
 import TimelineDock from "@/components/scenes/TimelineDock";
 import Icon from "@/components/ui/Icon";
@@ -19,6 +20,7 @@ import { useScenes } from "@/hooks/useScenes";
 import { useLandsat } from "@/hooks/useLandsat";
 import { fmtDateTime } from "@/lib/format";
 import { RAMPS } from "@/lib/indices";
+import { stepScene } from "@/lib/scenes";
 import { SITES, type SiteSlug } from "@/lib/sites";
 import type { OverlayKind, Scene, Source } from "@/lib/types";
 import { cn } from "@/lib/cn";
@@ -121,27 +123,22 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
     [select],
   );
 
-  /** dir = +1 ใหม่กว่า, -1 เก่ากว่า (s.scenes เรียงใหม่→เก่า) */
-  const step = useCallback(
-    (dir: -1 | 1, list: Scene[], cur: string | null): Scene | null => {
-      if (list.length === 0) return null;
-      const i = list.findIndex((x) => x.image_id === cur);
-      if (i === -1) return list[0];
-      return list[i - dir] ?? null;
-    },
-    [],
-  );
+  /** dir = +1 ใหม่กว่า, -1 เก่ากว่า */
+  const goStep = (dir: -1 | 1) => {
+    const next = stepScene(cur.list, cur.selected, dir);
+    if (next) pick(next);
+  };
 
-  useSceneKeyboard({ scenes: cur.list, selectedId: cur.selected?.image_id ?? null, onSelect: pick });
+  useSceneKeyboard({ scenes: cur.list, selected: cur.selected, onSelect: pick });
 
   // เล่นไล่ภาพจากเก่าไปใหม่
-  const playState = useRef({ list: cur.list, cur: cur.selected?.image_id ?? null });
-  playState.current = { list: cur.list, cur: cur.selected?.image_id ?? null };
+  const playState = useRef({ list: cur.list, cur: cur.selected });
+  playState.current = { list: cur.list, cur: cur.selected };
   useEffect(() => {
     if (!playing) return;
     const t = window.setInterval(() => {
       const { list, cur } = playState.current;
-      const next = step(1, list, cur);
+      const next = stepScene(list, cur, 1);
       if (!next) {
         setPlaying(false);
         return;
@@ -149,7 +146,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
       select(next);
     }, PLAY_MS);
     return () => window.clearInterval(t);
-  }, [playing, select, step]);
+  }, [playing, select]);
 
   const togglePlay = () => {
     if (playing) {
@@ -158,7 +155,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
     }
     const { list, cur } = playState.current;
     // อยู่ภาพใหม่สุดแล้ว: เริ่มจากภาพเก่าสุด
-    if (list.length && (list[0].image_id === cur || !cur)) select(list[list.length - 1]);
+    if (list.length && (!cur || !stepScene(list, cur, 1))) select(list[list.length - 1]);
     setPlaying(true);
   };
 
@@ -213,6 +210,17 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
       <UiParameter
         reading={MOCK_BUOY_READING}
         loading={false}
+      />
+      <DateBar
+        scenes={allScenes}
+        selected={cur.selected}
+        onSelect={pick}
+        onStep={goStep}
+        canPrev={stepScene(cur.list, cur.selected, -1) !== null}
+        canNext={stepScene(cur.list, cur.selected, 1) !== null}
+        onlyBuoyData={onlyBuoyData}
+        onOnlyBuoyData={setOnlyBuoyData}
+        loading={cur.loading}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_340px]">
         {/* คอลัมน์ซ้าย: การ์ดภาพดาวเทียม */}
@@ -319,10 +327,7 @@ export default function SiteDashboard({ site: slug }: { site: SiteSlug }) {
           onSelect={pick}
           source={source}
           onSource={changeSource}
-          onStep={(d) => {
-            const next = step(d, cur.list, cur.selected?.image_id ?? null);
-            if (next) pick(next);
-          }}
+          onStep={goStep}
           playing={playing}
           onTogglePlay={togglePlay}
           onlyClear={s.onlyClear}
