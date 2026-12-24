@@ -61,6 +61,8 @@ export default function SceneCalendar({
     };
   }, [byDay]);
 
+  const readable = scenes.filter((s) => s.buoy_has_data).length;
+
   const presets = useMemo(() => {
     const target = Date.now() - 365 * DAY_MS;
     const near = scenes
@@ -197,10 +199,12 @@ export default function SceneCalendar({
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-line pt-3 text-[13px]">
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-4 rounded-[5px] bg-[#cfdcfb]" /> อ่านค่าที่ทุ่นได้
+              <span aria-hidden="true" className="size-4 rounded-[5px] bg-[#cfdcfb]" />
+              <span className="tabular-nums">อ่านค่าที่ทุ่นได้ {readable} ภาพ</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-4 rounded-[5px] border-[1.5px] border-dashed border-[#8b99b1]" /> มีภาพ แต่อ่านค่าไม่ได้
+              <span aria-hidden="true" className="size-4 rounded-[5px] border-[1.5px] border-dashed border-[#8b99b1]" />
+              <span className="tabular-nums">อ่านค่าไม่ได้ {scenes.length - readable} ภาพ</span>
             </span>
           </div>
           <button

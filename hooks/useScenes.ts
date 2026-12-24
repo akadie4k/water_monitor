@@ -19,14 +19,12 @@ export type RefreshResult = { ok: true; added: number; newest: Scene | null } | 
 export interface UseScenes {
   store: SceneStore | null;
   aoi: Aoi | null;
-  /** รายการหลังกรอง (เรียงตามที่ backend ส่งมา) */
+  /** ทุกภาพ เรียงใหม่→เก่า */
   scenes: Scene[];
   totalCount: number;
   loading: boolean;
   loadError: string | null;
   reload: () => void;
-  onlyClear: boolean;
-  setOnlyClear: (v: boolean) => void;
   selected: Scene | null;
   select: (scene: Scene) => void;
   refresh: () => Promise<RefreshResult>;
@@ -45,7 +43,6 @@ export function useScenes(site: SiteSlug): UseScenes {
   const [aoi, setAoi] = useState<Aoi | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [onlyClear, setOnlyClear] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
@@ -102,10 +99,7 @@ export function useScenes(site: SiteSlug): UseScenes {
     }
   }, [api]);
 
-  const scenes = useMemo(
-    () => (store?.scenes ?? []).filter((s) => !onlyClear || s.clear_frac >= MIN_CLEAR_FRAC),
-    [store, onlyClear],
-  );
+  const scenes = useMemo(() => store?.scenes ?? [], [store]);
 
   const selected = useMemo(
     () => store?.scenes.find((s) => s.image_id === selectedId) ?? null,
@@ -120,8 +114,6 @@ export function useScenes(site: SiteSlug): UseScenes {
     loading,
     loadError,
     reload: () => setAttempt((n) => n + 1),
-    onlyClear,
-    setOnlyClear,
     selected,
     select: (s) => setSelectedId(s.image_id),
     refresh,

@@ -183,17 +183,6 @@
   100% { transform: scale(2.6); opacity: 0; }
 }
 
-/* ---------- แถบวันที่ ---------- */
-.strip-bar {
-  transition: height 220ms var(--ease-out-expo), width 220ms var(--ease-out-expo), transform 160ms ease;
-}
-.strip-bar:hover {
-  transform: translateY(-3px);
-}
-.strip-nodata {
-  background-image: repeating-linear-gradient(135deg, #c3cddd 0 3px, #e3e9f2 3px 6px);
-}
-
 /* ---------- ฟีดแบ็กเล็กๆ ---------- */
 .toast-in {
   animation: toast-in 260ms var(--ease-out-expo);
